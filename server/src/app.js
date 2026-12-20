@@ -39,6 +39,8 @@ app.use(
       return callback(new AppError(403, 'Origin not allowed by CORS'));
     },
     credentials: true,
+    // Let the browser read the download filename for CSV and calendar files.
+    exposedHeaders: ['Content-Disposition'],
   })
 );
 

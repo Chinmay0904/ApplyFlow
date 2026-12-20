@@ -38,7 +38,21 @@ const followUpDateField = z.preprocess(
   z.union([z.null(), dateOnlyField('Follow-up date')]).optional()
 );
 
-export const createApplicationSchema = z.object({
+const followUpTimeField = z.preprocess(
+  (value) => (value === '' || value === null ? null : value),
+  z
+    .union([
+      z.null(),
+      z
+        .string()
+        .trim()
+        .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Follow-up time must be in HH:mm format (24-hour)'),
+    ])
+    .optional()
+);
+
+// Shared fields for create, update and CSV import.
+const applicationFieldsSchema = z.object({
   companyName: z
     .string({ required_error: 'Company name is required' })
     .trim()
@@ -62,14 +76,46 @@ export const createApplicationSchema = z.object({
   applicationDate: dateOnlyField('Application date'),
   status: enumField(APPLICATION_STATUSES, 'Status').optional(),
   followUpDate: followUpDateField,
+  followUpTime: followUpTimeField,
   notes: z.string().trim().max(5000, 'Notes must be at most 5000 characters').optional(),
 });
 
-export const updateApplicationSchema = createApplicationSchema
+export const createApplicationSchema = applicationFieldsSchema.superRefine((data, ctx) => {
+  if (data.followUpTime && !data.followUpDate) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['followUpTime'],
+      message: 'Set a follow-up date before adding a follow-up time',
+    });
+  }
+});
+
+export const updateApplicationSchema = applicationFieldsSchema
   .partial()
-  .refine((data) => Object.values(data).some((value) => value !== undefined), {
-    message: 'At least one field must be provided to update',
+  .superRefine((data, ctx) => {
+    if (!Object.values(data).some((value) => value !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [],
+        message: 'At least one field must be provided to update',
+      });
+      return;
+    }
+    if (data.followUpTime && data.followUpDate === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['followUpTime'],
+        message: 'Set a follow-up date before adding a follow-up time',
+      });
+    }
   });
+
+export const importCsvSchema = z.object({
+  csv: z
+    .string({ required_error: 'CSV content is required' })
+    .min(1, 'CSV content is required')
+    .max(500000, 'CSV file is too large (maximum 500 KB)'),
+});
 
 const optionalQueryEnum = (values, label) =>
   z.preprocess(

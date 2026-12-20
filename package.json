@@ -16,9 +16,11 @@
     "test": "npm run test -w applyflow-server && npm run test -w applyflow-client",
     "test:server": "npm run test -w applyflow-server",
     "test:client": "npm run test -w applyflow-client",
+    "test:e2e": "playwright test",
     "lint": "npm run lint -w applyflow-server && npm run lint -w applyflow-client"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3"
   },

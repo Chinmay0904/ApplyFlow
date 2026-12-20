@@ -17,7 +17,13 @@ function FieldError({ message }) {
   );
 }
 
-export default function ApplicationForm({ initialValues, onSubmit, submitLabel = 'Save Application' }) {
+export default function ApplicationForm({
+  initialValues,
+  onSubmit,
+  submitLabel = 'Save Application',
+  cancelTo = '/applications',
+  cancelState,
+}) {
   const navigate = useNavigate();
   const [values, setValues] = useState(() => ({ ...emptyApplicationForm(), ...initialValues }));
   const [errors, setErrors] = useState({});
@@ -26,7 +32,12 @@ export default function ApplicationForm({ initialValues, onSubmit, submitLabel =
 
   const handleChange = (event) => {
     const { name, value } = event.target;
-    setValues((current) => ({ ...current, [name]: value }));
+    setValues((current) => {
+      const next = { ...current, [name]: value };
+      // A time only makes sense together with a follow-up date.
+      if (name === 'followUpDate' && !value) next.followUpTime = '';
+      return next;
+    });
     setErrors((current) => {
       if (!current[name]) return current;
       const next = { ...current };
@@ -198,7 +209,14 @@ export default function ApplicationForm({ initialValues, onSubmit, submitLabel =
 
           <div className="form-field">
             <label htmlFor="status">Status</label>
-            <select id="status" name="status" value={values.status} onChange={handleChange}>
+            <select
+              id="status"
+              name="status"
+              value={values.status}
+              onChange={handleChange}
+              className={errors.status ? 'has-error' : ''}
+              aria-invalid={Boolean(errors.status)}
+            >
               {APPLICATION_STATUSES.map((item) => (
                 <option key={item} value={item}>
                   {item}
@@ -221,6 +239,26 @@ export default function ApplicationForm({ initialValues, onSubmit, submitLabel =
             />
             <FieldError message={errors.followUpDate} />
             <p className="field-hint">Leave empty if no follow-up is needed yet.</p>
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="followUpTime">Follow-up time (optional)</label>
+            <input
+              id="followUpTime"
+              name="followUpTime"
+              type="time"
+              value={values.followUpTime}
+              onChange={handleChange}
+              disabled={!values.followUpDate}
+              className={errors.followUpTime ? 'has-error' : ''}
+              aria-invalid={Boolean(errors.followUpTime)}
+            />
+            <FieldError message={errors.followUpTime} />
+            <p className="field-hint">
+              {values.followUpDate
+                ? 'For interviews and calendar reminders. Leave empty for an all-day follow-up.'
+                : 'Add a follow-up date first.'}
+            </p>
           </div>
 
           <div className="form-field">
@@ -282,7 +320,7 @@ export default function ApplicationForm({ initialValues, onSubmit, submitLabel =
         <button
           type="button"
           className="btn btn-secondary"
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(cancelTo, cancelState ? { state: cancelState } : undefined)}
           disabled={submitting}
         >
           Cancel

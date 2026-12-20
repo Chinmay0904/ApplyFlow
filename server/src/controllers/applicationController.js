@@ -1,10 +1,14 @@
 import {
   createApplication,
   deleteApplication,
+  exportApplicationsCsv,
   getApplicationById,
+  getApplicationForCalendar,
+  importApplicationsCsv,
   listApplications,
   updateApplication,
 } from '../services/applicationService.js';
+import { buildFollowUpIcs } from '../utils/ics.js';
 
 export async function list(req, res) {
   const result = await listApplications(req.user._id, req.validatedQuery);
@@ -50,4 +54,39 @@ export async function remove(req, res) {
     message: 'Application deleted successfully',
     data: application,
   });
+}
+
+export async function exportCsv(req, res) {
+  const csv = await exportApplicationsCsv(req.user._id);
+  const filename = `applyflow-applications-${new Date().toISOString().slice(0, 10)}.csv`;
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  return res.status(200).send(csv);
+}
+
+export async function importCsv(req, res) {
+  const result = await importApplicationsCsv(req.user._id, req.body.csv);
+  const message =
+    result.imported > 0
+      ? `Imported ${result.imported} of ${result.totalRows} applications`
+      : 'No applications were imported';
+  return res.status(200).json({
+    success: true,
+    message,
+    data: result,
+  });
+}
+
+export async function calendar(req, res) {
+  const application = await getApplicationForCalendar(req.user._id, req.params.id);
+  const ics = buildFollowUpIcs(application);
+  const slug =
+    application.companyName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'application';
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="applyflow-${slug}.ics"`);
+  return res.status(200).send(ics);
 }

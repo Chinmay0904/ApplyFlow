@@ -83,6 +83,12 @@ const applicationSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // Optional 24-hour time (HH:mm) for the follow-up date, e.g. an interview time.
+    followUpTime: {
+      type: String,
+      default: null,
+      match: [/^([01]\d|2[0-3]):[0-5]\d$/, 'Follow-up time must be in HH:mm format'],
+    },
     notes: {
       type: String,
       trim: true,

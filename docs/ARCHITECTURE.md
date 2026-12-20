@@ -6,9 +6,11 @@ ApplyFlow is a two-part application in one repository (npm workspaces):
 
 ```
 ApplyFlow/
-├── client/   React single-page application (Vite)
-├── server/   Express REST API + MongoDB (Mongoose)
-└── docs/     Architecture, API, testing and Code0 documents
+├── client/        React single-page application (Vite)
+├── server/        Express REST API + MongoDB (Mongoose)
+├── e2e/           Playwright end-to-end test and database teardown
+├── playwright.config.js
+└── docs/          Architecture, API, testing and Code0 documents
 ```
 
 ```
@@ -36,12 +38,12 @@ In production Express serves both `/api/*` and the built React files from `clien
 |---|---|---|
 | Config | `config/env.js`, `config/db.js` | Validate environment with Zod at startup; connect Mongoose |
 | Routes | `routes/*.js` | URL mapping, middleware wiring, HTTP methods only |
-| Middleware | `middleware/*.js` | Auth, Zod validation, rate limiting, 404 and error handling |
-| Controllers | `controllers/*.js` | Read request, call service, send consistent JSON response |
-| Services | `services/*.js` | Business logic: hashing, token signing, ownership-scoped queries, aggregation |
-| Validators | `validators/*.js` | Zod schemas for registration, login, application create/update and query params |
+| Middleware | `middleware/*.js` | Auth (token version check), Zod validation, rate limiting (`mongoRateLimitStore.js`), 404 and error handling |
+| Controllers | `controllers/*.js` | Read request, call service, send consistent JSON or file response |
+| Services | `services/*.js` | Business logic: hashing, token signing/revocation, ownership-scoped queries, aggregation, CSV export/import |
+| Validators | `validators/*.js` | Zod schemas for registration, login, application create/update, CSV import and query params |
 | Models | `models/User.js`, `models/Application.js` | Mongoose schemas, enums, indexes, toJSON transforms |
-| Utils | `utils/*.js` | `asyncHandler`, `AppError`, public application serializer, UTC date helpers, shared enums |
+| Utils | `utils/*.js` | `asyncHandler`, `AppError`, public application serializer, UTC date helpers, shared enums, CSV parser/writer (`csv.js`), iCalendar builder (`ics.js`) |
 
 **Why a services layer?** Controllers stay short and readable, and business rules (for example
 "every application query must include the current user") live in one testable place.
@@ -61,16 +63,22 @@ In production Express serves both `/api/*` and the built React files from `clien
 ## 4. Authentication design
 
 - **Registration**: Zod validates fields → service checks duplicate email → bcrypt hashes the
-  password (10 salt rounds) → user saved → JWT signed with `{ sub: userId }` → HttpOnly cookie set.
+  password (10 salt rounds) → user saved → JWT signed with `{ sub: userId, tv: tokenVersion }` →
+  HttpOnly cookie set.
 - **Login**: email lowercased → user loaded with `+password` → `bcrypt.compare` → generic
-  "Invalid email or password" on any failure (no account enumeration) → JWT cookie set.
+  "Invalid email or password" on any failure (no account enumeration) → JWT cookie set with the
+  user's current `tokenVersion`.
+- **Session revocation**: `authMiddleware` compares the `tv` claim with the user's stored
+  `tokenVersion`. `POST /api/auth/logout-all` increments `tokenVersion`, so every token issued
+  earlier stops working at once. Normal logout only clears the cookie.
 - **Cookie options**: `httpOnly: true`, `sameSite: 'lax'`, `path: '/'`, `maxAge: 7 days`,
   `secure: true` in production.
 - **Frontend**: tokens are never stored in `localStorage`. `AuthContext` calls `GET /api/auth/me`
   on load; if the cookie is valid the user is logged in. Axios sends cookies with every request.
 - **Route guards**: `ProtectedRoute` redirects guests to `/login` (and returns them to the
   original page after login). `PublicOnlyRoute` sends logged-in users to `/dashboard`.
-- **Logout**: clears the cookie; frontend state is reset.
+- **Logout**: clears the cookie; frontend state is reset. **Sign out everywhere** (sidebar) calls
+  `POST /api/auth/logout-all`, which also revokes all existing tokens.
 
 ## 5. User data isolation
 
@@ -96,8 +104,12 @@ User (1) ───────< Application (many)
   _id                user: ObjectId ref User
   name               companyName, jobRole, jobType, location, workMode
   email (unique)     jobDescription, sourceUrl, salary
-  password (hash)    applicationDate, status, followUpDate, notes
-  timestamps         timestamps
+  password (hash)    applicationDate, status, followUpDate, followUpTime, notes
+  tokenVersion       timestamps
+  timestamps
+
+RateLimitCounter (one collection, not linked to a user)
+  _id: "<prefix><ip>"  count  expiresAt (TTL index)
 ```
 
 Enums are defined once in `server/src/utils/constants.js` and reused by both Mongoose schemas and
@@ -107,6 +119,9 @@ Zod validators so the API and database accept exactly the same values.
 
 `applicationDate` and `followUpDate` are calendar dates, not timestamps. The API accepts
 `YYYY-MM-DD` strings and stores them as UTC midnight (`2026-12-24T00:00:00.000Z`).
+`followUpTime` is a separate optional `HH:mm` string. It is rejected without a follow-up date and
+cleared automatically when the date is cleared. Calendar files use it as a floating local time,
+so the event appears at that clock time in the user's own timezone.
 
 - Invalid calendar dates such as `2024-02-31` are rejected (JavaScript would otherwise roll them over).
 - "Today" is the UTC calendar day on both server and client helpers, so overdue/today/upcoming
@@ -134,10 +149,13 @@ updating or deleting applications on other pages). There is no cache and no hard
 - `api/axiosInstance.js` — one Axios instance with `baseURL: '/api'` and `withCredentials: true`.
   A response interceptor converts backend errors into readable `Error` objects with `message`,
   `status` and `fieldErrors`.
-- `context/AuthContext.jsx` — the only global state: `user`, `initializing`, `login`, `register`, `logout`.
+- `context/AuthContext.jsx` — the only global state: `user`, `initializing`, `login`, `register`, `logout`, `logoutAll`.
+- `App.jsx` lazy-loads every page with `React.lazy` and one shared `Suspense` fallback. The entry
+  chunk no longer contains Recharts; the Dashboard chunk loads when the dashboard opens.
 - Page-local state handles data loading, errors, filters and forms. Each page shows:
   loading state → error state with retry → empty state → real content, plus success notices.
 - `utils/validation.js` contains pure validation functions shared by components and tests.
+- `utils/download.js` turns a Blob (CSV or `.ics` response) into a browser download.
 - Charts use Recharts and respect `prefers-reduced-motion` (animations disabled for users who
   request reduced motion).
 
@@ -173,7 +191,8 @@ Error:
 | Password theft from DB | bcrypt hashing, `select: false`, never serialized |
 | XSS stealing token | JWT in HttpOnly cookie (not readable by JavaScript) |
 | CSRF | `SameSite=Lax` cookie + same-origin deployment + CORS allow-list |
-| Brute force | `authLimiter` 20 requests / 15 min on login and register |
+| Brute force | `authLimiter` 20 requests / 15 min on login and register; `apiLimiter` 500 / 15 min on all `/api` routes. Counters live in MongoDB with a TTL index, shared by all processes and kept across restarts |
+| Stolen or old token | JWT includes `tokenVersion`; "Sign out everywhere" increments it and invalidates all older tokens |
 | Injection | Zod validation; Mongoose casting; regex search input escaped |
 | IDOR (other users' records) | Ownership check in every query; user id only from session |
 | Open redirect / bad links | `sourceUrl` restricted to http(s); rendered with `rel="noopener noreferrer"` |
@@ -190,7 +209,24 @@ Error:
 - Cookies become `Secure` over HTTPS.
 - `trust proxy` is enabled for correct secure cookies behind reverse proxies.
 
-## 13. Key design decisions
+## 13. CSV export/import and calendar files
+
+- **CSV export** (`GET /api/applications/export`) reads all applications of the session user,
+  writes the fixed column list with `utils/csv.js` (UTF-8 BOM, CRLF, quotes around commas, quotes
+  and newlines) and returns it as an attachment.
+- **CSV import** (`POST /api/applications/import`) parses text with a small RFC 4180-style parser
+  (quoted cells, escaped quotes, embedded newlines, CRLF/LF, BOM), maps columns by header name,
+  then validates each row with the same `createApplicationSchema` used by `POST /api/applications`.
+  Valid rows are saved; invalid rows are skipped and returned with their spreadsheet row number
+  (header = row 1). Limits: 500 KB and 1000 data rows per request.
+- **Calendar file** (`GET /api/applications/:id/calendar`) uses `utils/ics.js` to build one RFC 5545
+  `VEVENT`: a one-hour floating-time event with a 30-minute alarm when `followUpTime` is set, or an
+  all-day event otherwise. Text is escaped and long lines are folded at 75 octets. The UID is
+  derived from the application id and follow-up date/time so a repeated download updates the same
+  event in most calendar apps. The service checks ownership and requires a follow-up date.
+- All three endpoints sit behind `authMiddleware` and query data with `user: req.user._id`.
+
+## 14. Key design decisions
 
 1. **Monorepo with npm workspaces** — one `npm install`, one `npm run dev` for both apps.
 2. **JWT in an HTTP-only cookie** — safer than `localStorage` for XSS and simpler than a refresh-token

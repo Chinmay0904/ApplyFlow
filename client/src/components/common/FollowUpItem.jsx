@@ -1,6 +1,10 @@
 import { Link } from 'react-router-dom';
 import StatusBadge from './StatusBadge.jsx';
-import { describeFollowUpState, formatDate, getFollowUpState } from '../../utils/dateUtils.js';
+import {
+  describeFollowUpState,
+  formatFollowUp,
+  getFollowUpState,
+} from '../../utils/dateUtils.js';
 
 export default function FollowUpItem({ application }) {
   const state = getFollowUpState(application.followUpDate);
@@ -12,7 +16,7 @@ export default function FollowUpItem({ application }) {
       </div>
       <div className="followup-side">
         <span className={`followup-date followup-${state}`}>
-          {formatDate(application.followUpDate)}
+          {formatFollowUp(application.followUpDate, application.followUpTime)}
           <em>{describeFollowUpState(application.followUpDate)}</em>
         </span>
         <StatusBadge status={application.status} />

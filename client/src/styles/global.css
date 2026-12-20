@@ -830,9 +830,29 @@ textarea {
   color: var(--text-muted);
 }
 
-.nav-logout:hover {
+.nav-logout:hover:not(:disabled) {
   background: var(--danger-soft);
   color: var(--danger);
+}
+
+.nav-logout-all {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.nav-logout-all:hover:not(:disabled) {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.sidebar-error {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .sidebar-overlay {
@@ -980,6 +1000,20 @@ textarea {
   font-size: 13.5px;
 }
 
+.page-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.route-loading {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .back-link {
   display: inline-flex;
   align-items: center;
@@ -998,17 +1032,11 @@ textarea {
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 
-@media (min-width: 1400px) {
-  .stat-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1072,6 +1100,11 @@ textarea {
 .stat-card.tone-red .stat-icon {
   background: var(--danger-soft);
   color: var(--danger);
+}
+
+.stat-card.tone-slate .stat-icon {
+  background: var(--surface-soft);
+  color: var(--text-secondary);
 }
 
 .charts-grid {

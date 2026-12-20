@@ -34,24 +34,29 @@ solves this by providing one centralized platform to manage the entire job appli
 
 **Authentication**
 - Register with name, email, password and confirm password.
-- Login and logout.
+- Login and logout, plus **Sign out everywhere** in the sidebar to end the session on every device.
 - Current user endpoint (`GET /api/auth/me`).
 - Password hashing with bcrypt, JWT in an HTTP-only cookie, protected routes on frontend and backend.
+- Sessions can be revoked: every JWT carries a token version that is checked on each request.
 - Validation feedback for every form (client side and server side).
 
 **Application management (full CRUD)**
 - Add an application: company, role, job type, location, work mode, description, source URL,
-  salary/stipend, application date, status, follow-up date and personal notes.
+  salary/stipend, application date, status, follow-up date, follow-up time and personal notes.
 - View a list of applications and a full details page.
-- Edit any field, change status, change or clear the follow-up date, update notes.
+- Edit any field, change status, change or clear the follow-up date or time, update notes.
 - Delete with a confirmation dialog.
+- Download an `.ics` calendar file for an application's follow-up (a one-hour event when a time
+  is set, otherwise an all-day event) and add it to any calendar app.
+- Export all applications as a CSV file and import applications from CSV. Valid rows are saved and
+  invalid rows are reported by spreadsheet row number.
 - Search by company or role (case-insensitive).
 - Filter by status and job type.
 - Sort newest first, oldest first, or by upcoming follow-up.
 - Pagination (8 applications per page by default).
 
 **Dashboard**
-- Summary cards: Total, Applied, Assessments, Interviews, Offers, Rejected.
+- Summary cards: Total, Wishlist, Applied, Assessments, Interviews, Offers, Rejected, Withdrawn.
 - Status distribution bar chart (Recharts).
 - Application activity area chart by application date.
 - Recent applications list.
@@ -59,15 +64,20 @@ solves this by providing one centralized platform to manage the entire job appli
 
 **Follow-up tracking**
 - Dedicated page with overdue, due today and upcoming sections.
-- Shows company, job role, follow-up date and current status.
+- Shows company, job role, follow-up date (with optional time) and current status.
 - Consistent UTC calendar-day comparisons to avoid timezone bugs.
+- Optional 24-hour follow-up time (for example an interview at 14:30).
 - Closed applications (Rejected, Withdrawn) are excluded from follow-up lists.
 
 **Security**
 - Helmet security headers, CORS with credentials allow-list.
-- Authentication rate limiting (HTTP 429 after repeated attempts).
+- Authentication rate limiting (HTTP 429 after repeated attempts). Counters are stored in
+  MongoDB, so limits are shared by all server processes and survive restarts.
+- Session revocation: "Sign out everywhere" increments a token version on the user, so every older
+  token stops working immediately.
 - Zod request validation for every endpoint.
-- Ownership checks on every application query (a user can never read or change another user's records).
+- Ownership checks on every application query, including CSV export, CSV import and calendar
+  downloads (a user can never read or change another user's records).
 - Central error handling without stack traces in production.
 - Secure cookie flags in production (`HttpOnly`, `Secure`, `SameSite=Lax`).
 
@@ -108,22 +118,24 @@ ApplyFlow/
 │       ├── pages/           Login, Register, Dashboard, Applications, AddApplication,
 │       │                    EditApplication, ApplicationDetails, FollowUps, NotFound
 │       ├── routes/          ProtectedRoute, PublicOnlyRoute
-│       ├── utils/           constants.js, dateUtils.js, validation.js
+│       ├── utils/           constants.js, dateUtils.js, validation.js, download.js
 │       └── styles/          global.css
 ├── server/                  Express backend
 │   ├── src/
 │   │   ├── config/          env.js (env validation), db.js, testEnv.js
 │   │   ├── controllers/     authController, applicationController, dashboardController
-│   │   ├── middleware/      authMiddleware, validate, rateLimiter, errorMiddleware, notFoundMiddleware
+│   │   ├── middleware/      authMiddleware, validate, rateLimiter, mongoRateLimitStore, errorMiddleware, notFoundMiddleware
 │   │   ├── models/          User, Application
 │   │   ├── routes/          authRoutes, applicationRoutes, dashboardRoutes
 │   │   ├── services/        authService, applicationService, dashboardService
 │   │   ├── validators/      authValidators, applicationValidators
-│   │   ├── utils/           asyncHandler, AppError, dateUtils, constants
+│   │   ├── utils/           asyncHandler, AppError, dateUtils, constants, csv, ics
 │   │   ├── app.js           Express app (middleware + routes)
 │   │   └── server.js        Startup, DB connection, graceful shutdown
-│   ├── tests/               Vitest + Supertest backend tests
+│   ├── tests/               Vitest + Supertest backend tests (8 files)
 │   └── .env.example
+├── e2e/                     Playwright end-to-end test + database teardown
+├── playwright.config.js     E2E config: own API (5001), Vite (5174), database applyflow_e2e
 ├── docs/                    ARCHITECTURE, API_DOCUMENTATION, TESTING, CODE0_USAGE, screenshots/
 ├── package.json             Root scripts + npm workspaces
 └── .gitignore
@@ -149,6 +161,7 @@ More details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `name` | String | required, 2–100 chars, trimmed |
 | `email` | String | required, unique, lowercase, validated format |
 | `password` | String | required, bcrypt hash, `select: false` (never returned) |
+| `tokenVersion` | Number | internal, default 0; incremented by "Sign out everywhere" to revoke old JWTs |
 | `createdAt`, `updatedAt` | Date | timestamps |
 
 **`applications` collection** (`Application` model)
@@ -167,10 +180,15 @@ More details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `applicationDate` | Date | required, stored as UTC midnight of the date |
 | `status` | String | enum: Wishlist, Applied, Assessment, Interview, Offer, Rejected, Withdrawn (default Applied) |
 | `followUpDate` | Date | optional (null when not set), stored as UTC midnight |
+| `followUpTime` | String | optional `HH:mm` (24-hour, for example `14:30`), null when not set |
 | `notes` | String | optional, max 5000 |
 | `createdAt`, `updatedAt` | Date | timestamps |
 
 **Indexes:** `{ user, createdAt }`, `{ user, status }`, `{ user, followUpDate }`, `{ user, applicationDate }`.
+
+**`ratelimitcounters` collection** (managed by `MongoRateLimitStore`): one document per IP and
+limiter prefix (`count`, `expiresAt`), with a TTL index on `expiresAt` so expired counters are
+removed automatically.
 
 ## 7. API Overview
 
@@ -182,20 +200,29 @@ Base URL: `/api`. All responses use `{ "success": boolean, "message": string, "d
 | POST | `/api/auth/register` | No | Create account, set JWT cookie |
 | POST | `/api/auth/login` | No | Log in, set JWT cookie |
 | POST | `/api/auth/logout` | No | Clear JWT cookie |
+| POST | `/api/auth/logout-all` | Yes | Revoke all existing tokens (sign out everywhere) and clear the cookie |
 | GET | `/api/auth/me` | Yes | Current user |
 | GET | `/api/applications` | Yes | List with search, filters, sort, pagination |
 | POST | `/api/applications` | Yes | Create application |
 | GET | `/api/applications/:id` | Yes | Get one application (owner only) |
 | PATCH | `/api/applications/:id` | Yes | Update application (owner only) |
 | DELETE | `/api/applications/:id` | Yes | Delete application (owner only) |
+| GET | `/api/applications/export` | Yes | Download all own applications as CSV |
+| POST | `/api/applications/import` | Yes | Import applications from CSV text (max 1000 rows) |
+| GET | `/api/applications/:id/calendar` | Yes | Download an `.ics` calendar file for the follow-up (owner only) |
 | GET | `/api/dashboard/summary` | Yes | Aggregated dashboard stats and lists |
 
 Full request/response documentation: [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md).
 
 ## 8. Screenshots
 
-Screenshots were captured from the running application (local demo account with applications
-created through the UI and the real API). No mock screenshots.
+Screenshots were captured from the running application, using example applications that were
+created through the UI and the real API during testing. No mock screenshots.
+
+The project ships with **no seed data and no demo accounts**. The database starts empty. After
+you register and log in, the application list, follow-ups, dashboard cards and charts show only
+the applications that you add yourself. The screenshots were taken before the follow-up time,
+calendar file and CSV features were added, so they do not show those new buttons yet.
 
 | Login | Register |
 |---|---|
@@ -288,6 +315,10 @@ npm run dev
 - Backend API: http://localhost:5000
 - Health check: http://localhost:5000/api/health
 
+The first time you open the app, go to http://localhost:5173/register and create your own
+account. The database starts empty, so your dashboard shows zeros and empty states until you
+add your first real application with **Add Application**.
+
 **Individual commands:**
 
 ```bash
@@ -296,6 +327,7 @@ npm run dev:client   # Vite dev server
 npm run build        # Production React build -> client/dist
 npm run start        # Start Express in production mode (serves client/dist)
 npm run lint         # ESLint for server and client
+npm run test:e2e     # Playwright end-to-end test (see Testing Instructions)
 ```
 
 **Production mode (single server):**
@@ -316,20 +348,27 @@ client-side routing work on the same origin. Set `NODE_ENV=production` on any ho
 npm test              # backend + frontend tests
 npm run test:server   # Vitest + Supertest backend tests
 npm run test:client   # Vitest + React Testing Library frontend tests
+npm run test:e2e      # Playwright browser end-to-end test
 ```
 
 - Backend tests use an isolated database: `applyflow_test` (from `MONGODB_URI_TEST`, or the
   `MONGODB_URI` database name with `_test`), cleaned before each test and dropped afterwards.
-- Authentication rate limiting is skipped only in `NODE_ENV=test`.
+- Authentication rate limiting is skipped only in `NODE_ENV=test`. The MongoDB rate-limit store
+  itself is covered by its own tests.
+- The Playwright test (`e2e/applyflow.spec.js`) starts its own API on port 5001 and its own Vite
+  server on port 5174, uses the separate database `applyflow_e2e` and drops it when the run ends.
+  It uses the Google Chrome installed on the machine (`channel: 'chrome'`), so no browser download
+  is needed. It does not touch the development server or the `applyflow` database.
 
 **Last actual results (December 20, 2026):**
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests | `npm run test:server` | **29 passed** (4 files) |
-| Frontend tests | `npm run test:client` | **22 passed** (6 files) |
+| Backend tests | `npm run test:server` | **55 passed** (8 files) |
+| Frontend tests | `npm run test:client` | **34 passed** (7 files) |
+| End-to-end test | `npm run test:e2e` | **1 passed** (register → add → edit → follow-up → .ics → CSV → delete → sign out everywhere) |
 | ESLint | `npm run lint` | **0 errors, 0 warnings** |
-| Production build | `npm run build` | **Built successfully** |
+| Production build | `npm run build` | **Built successfully** (entry chunk 242 kB / 81.66 kB gzip; Dashboard chunk 414 kB loaded on demand) |
 | Manual E2E workflow | see [docs/TESTING.md](docs/TESTING.md) | 17 steps verified in a real browser |
 
 Full test report, security scenario results, manual workflow observations and bugs found/fixed:
@@ -357,33 +396,40 @@ Update this table and the Code0 report with the real outputs after each activity
 
 ## 14. Known Limitations
 
-- No email or push notifications for follow-ups; follow-ups are shown only inside the app.
-- Tokens are stateless JWTs in cookies: logout clears the cookie, but an already-copied token
-  stays valid until it expires (7 days by default).
-- Rate limiting is in-memory per server process; multiple production instances would need a
-  shared store (for example Redis).
+- No email or push notifications for follow-ups. Follow-ups are shown inside the app, and you can
+  download an `.ics` file per application to add one event to your own calendar.
+- Logout clears the cookie only: an already-copied token stays valid until it expires (7 days by
+  default). **Sign out everywhere** revokes all existing tokens immediately, but a login on
+  another device stays valid until it expires or is revoked the same way.
+- Rate limiting uses a MongoDB collection with a TTL index, so it is shared by server processes
+  that use the same database and survives restarts. The limiters are skipped in the test
+  environment, and multi-instance behaviour was not load-tested.
 - Follow-up "today" comparisons use the UTC calendar day, so users far from UTC may see a
-  follow-up change state up to a few hours before or after their local midnight.
-- Dates are date-only: times of day for interviews are written in the notes field.
-- The production JavaScript bundle is large (~686 kB minified / ~202 kB gzipped) because of
-  Recharts; code splitting would reduce the initial load.
+  follow-up change state up to a few hours before or after their local midnight. The optional
+  follow-up time is a clock time in the user's own timezone (the calendar event uses a floating
+  local time, not a fixed timezone).
+- CSV import has no preview or duplicate detection: every import creates new applications. Limits
+  are 500 KB and 1000 data rows per import.
 - Search uses case-insensitive regex matching on company and role; it does not cover notes or
   descriptions, and there is no fuzzy search.
-- No automated browser E2E test suite; end-to-end verification was done manually and with the
-  test suites listed in docs/TESTING.md.
+- The first page load is now small (entry chunk about 242 kB, 81.66 kB gzipped). The Dashboard
+  page adds a 414 kB (113.82 kB gzipped) chunk with Recharts when it is opened for the first time.
+- The automated browser E2E suite has one Playwright test for the main workflow. It uses the
+  installed Google Chrome and was run locally, not in CI. Mobile layouts, error paths and
+  multi-user isolation are covered by unit and API tests instead.
 - The MongoDB Atlas connection string path is supported by configuration and Mongoose, but all
   executed tests used a local MongoDB instance.
 
 ## 15. Future Improvements
 
 - Email or browser notifications for overdue follow-ups.
-- Refresh tokens and server-side session revocation.
-- Interview schedule with date **and** time and calendar export (.ics).
-- Saved filter views and CSV export/import of applications.
+- A subscribe URL that keeps a calendar app updated automatically when follow-ups change.
+- A per-device session list with individual revoke buttons.
+- CSV import preview with duplicate detection and a choice to skip or merge existing rows.
 - Keyboard shortcuts and command palette for faster entry.
-- Code-split routes and lazy-load charts to shrink the bundle.
-- Shared rate-limit store and structured request logging for production.
-- Playwright/Cypress end-to-end tests for the full user journey.
+- Structured request logging and health metrics for production.
+- Run the Playwright test in CI on every push.
+- Full-text search that also covers notes and job descriptions.
 
 ## 16. Publishing to GitHub
 

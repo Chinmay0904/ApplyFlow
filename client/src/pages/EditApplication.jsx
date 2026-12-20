@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import applicationApi from '../api/applicationApi.js';
 import ApplicationForm from '../components/applications/ApplicationForm.jsx';
 import LoadingState from '../components/common/LoadingState.jsx';
@@ -10,6 +10,9 @@ import { applicationToFormValues } from '../utils/validation.js';
 export default function EditApplication() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const listSearch = location.state?.listSearch || '';
+  const detailState = listSearch ? { listSearch } : undefined;
   const [application, setApplication] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -35,7 +38,7 @@ export default function EditApplication() {
     await applicationApi.update(id, payload);
     navigate(`/applications/${id}`, {
       replace: true,
-      state: { message: 'Application updated successfully' },
+      state: { message: 'Application updated successfully', listSearch },
     });
   };
 
@@ -44,7 +47,7 @@ export default function EditApplication() {
   if (error || !application) {
     return (
       <div className="page-stack">
-        <Link to="/applications" className="back-link">
+        <Link to={`/applications${listSearch}`} className="back-link">
           <ArrowLeftIcon size={16} />
           Back to applications
         </Link>
@@ -55,7 +58,7 @@ export default function EditApplication() {
 
   return (
     <div className="page-stack">
-      <Link to={`/applications/${id}`} className="back-link">
+      <Link to={`/applications/${id}`} state={detailState} className="back-link">
         <ArrowLeftIcon size={16} />
         Back to application details
       </Link>
@@ -72,6 +75,8 @@ export default function EditApplication() {
           initialValues={applicationToFormValues(application)}
           onSubmit={handleSubmit}
           submitLabel="Save Changes"
+          cancelTo={`/applications/${id}`}
+          cancelState={detailState}
         />
       </div>
     </div>

@@ -1,5 +1,11 @@
 import { isProduction, env } from '../config/env.js';
-import { getUserById, loginUser, registerUser, signToken } from '../services/authService.js';
+import {
+  getUserById,
+  loginUser,
+  registerUser,
+  revokeAllSessions,
+  signToken,
+} from '../services/authService.js';
 import { AppError } from '../utils/AppError.js';
 
 function cookieOptions() {
@@ -12,8 +18,13 @@ function cookieOptions() {
   };
 }
 
-function sendAuthResponse(res, statusCode, message, user) {
-  const token = signToken(user.id);
+function clearAuthCookie(res) {
+  const { maxAge: _maxAge, ...clearOptions } = cookieOptions();
+  res.clearCookie(env.COOKIE_NAME, clearOptions);
+}
+
+function sendAuthResponse(res, statusCode, message, user, tokenVersion = 0) {
+  const token = signToken(user.id, tokenVersion);
   res.cookie(env.COOKIE_NAME, token, cookieOptions());
   return res.status(statusCode).json({
     success: true,
@@ -24,22 +35,31 @@ function sendAuthResponse(res, statusCode, message, user) {
 
 export async function register(req, res) {
   const { name, email, password } = req.body;
-  const user = await registerUser({ name, email, password });
-  return sendAuthResponse(res, 201, 'Account created successfully', user);
+  const { user, tokenVersion } = await registerUser({ name, email, password });
+  return sendAuthResponse(res, 201, 'Account created successfully', user, tokenVersion);
 }
 
 export async function login(req, res) {
   const { email, password } = req.body;
-  const user = await loginUser({ email, password });
-  return sendAuthResponse(res, 200, 'Logged in successfully', user);
+  const { user, tokenVersion } = await loginUser({ email, password });
+  return sendAuthResponse(res, 200, 'Logged in successfully', user, tokenVersion);
 }
 
 export async function logout(_req, res) {
-  const { maxAge: _maxAge, ...clearOptions } = cookieOptions();
-  res.clearCookie(env.COOKIE_NAME, clearOptions);
+  clearAuthCookie(res);
   return res.status(200).json({
     success: true,
     message: 'Logged out successfully',
+    data: {},
+  });
+}
+
+export async function logoutAll(req, res) {
+  await revokeAllSessions(req.user._id);
+  clearAuthCookie(res);
+  return res.status(200).json({
+    success: true,
+    message: 'Logged out from all devices successfully',
     data: {},
   });
 }

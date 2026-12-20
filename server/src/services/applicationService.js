@@ -3,6 +3,8 @@ import Application from '../models/Application.js';
 import { AppError } from '../utils/AppError.js';
 import { TERMINAL_STATUSES } from '../utils/constants.js';
 import { addDaysUTC, startOfTodayUTC } from '../utils/dateUtils.js';
+import { parseCsv, toCsv } from '../utils/csv.js';
+import { createApplicationSchema } from '../validators/applicationValidators.js';
 
 /**
  * Remove internal fields before returning an application to the client.
@@ -12,6 +14,7 @@ export function toPublicApplication(doc) {
   const result = { ...doc };
   delete result.__v;
   delete result.user;
+  if (result.followUpTime === undefined) result.followUpTime = null;
   return result;
 }
 
@@ -23,6 +26,33 @@ function assertValidId(id) {
 
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Column order used for CSV export and accepted (by name) on CSV import.
+const CSV_FIELDS = [
+  'companyName',
+  'jobRole',
+  'jobType',
+  'location',
+  'workMode',
+  'sourceUrl',
+  'salary',
+  'applicationDate',
+  'status',
+  'followUpDate',
+  'followUpTime',
+  'notes',
+  'jobDescription',
+];
+const REQUIRED_CSV_HEADERS = ['companyName', 'jobRole', 'jobType', 'workMode', 'applicationDate'];
+const MAX_IMPORT_ROWS = 1000;
+const MAX_REPORTED_ERRORS = 20;
+
+function toDateOnlyString(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toISOString().slice(0, 10);
 }
 
 function buildFilter(userId, query) {
@@ -114,9 +144,30 @@ export async function createApplication(userId, payload) {
 
 export async function updateApplication(userId, id, payload) {
   assertValidId(id);
+  const existing = await Application.findOne({ _id: id, user: userId })
+    .select('followUpDate')
+    .lean();
+  if (!existing) {
+    throw new AppError(404, 'Application not found');
+  }
+
+  const update = { ...payload };
+
+  if (update.followUpDate === null) {
+    // Clearing the follow-up date also clears the follow-up time.
+    if (update.followUpTime === undefined) update.followUpTime = null;
+  } else if (update.followUpDate === undefined) {
+    // The date stays the same, so a time is only valid if a date already exists.
+    if (update.followUpTime && !existing.followUpDate) {
+      throw new AppError(400, 'Set a follow-up date before adding a follow-up time', [
+        { field: 'followUpTime', message: 'Set a follow-up date before adding a follow-up time' },
+      ]);
+    }
+  }
+
   const application = await Application.findOneAndUpdate(
     { _id: id, user: userId },
-    { $set: payload },
+    { $set: update },
     { new: true, runValidators: true }
   )
     .select('-user -__v')
@@ -136,4 +187,121 @@ export async function deleteApplication(userId, id) {
     throw new AppError(404, 'Application not found');
   }
   return toPublicApplication(application);
+}
+
+/** Application data needed for a calendar file (owner only, follow-up date required). */
+export async function getApplicationForCalendar(userId, id) {
+  const application = await getApplicationById(userId, id);
+  if (!application.followUpDate) {
+    throw new AppError(400, 'Set a follow-up date before downloading a calendar file');
+  }
+  return application;
+}
+
+/** Export all applications of one user as CSV text (newest first). */
+export async function exportApplicationsCsv(userId) {
+  const applications = await Application.find({ user: userId })
+    .sort({ createdAt: -1 })
+    .select('-user -__v')
+    .lean();
+
+  const rows = applications.map((application) => ({
+    companyName: application.companyName,
+    jobRole: application.jobRole,
+    jobType: application.jobType,
+    location: application.location || '',
+    workMode: application.workMode,
+    sourceUrl: application.sourceUrl || '',
+    salary: application.salary || '',
+    applicationDate: toDateOnlyString(application.applicationDate),
+    status: application.status,
+    followUpDate: toDateOnlyString(application.followUpDate),
+    followUpTime: application.followUpTime || '',
+    notes: application.notes || '',
+    jobDescription: application.jobDescription || '',
+  }));
+
+  return toCsv(CSV_FIELDS, rows);
+}
+
+/**
+ * Import applications from CSV text.
+ * Rows are validated with the same Zod schema as the API.
+ * Valid rows are saved; invalid rows are skipped and reported by row number
+ * (row 1 is the header, so the first data row is row 2).
+ */
+export async function importApplicationsCsv(userId, csvText) {
+  const rows = parseCsv(csvText);
+  if (rows.length === 0) {
+    throw new AppError(400, 'CSV file is empty');
+  }
+
+  const [headerRow, ...dataRows] = rows;
+  const columnByHeader = new Map();
+  headerRow.forEach((header, index) => {
+    const name = header.trim().toLowerCase();
+    if (name && !columnByHeader.has(name)) columnByHeader.set(name, index);
+  });
+
+  const missingHeaders = REQUIRED_CSV_HEADERS.filter((header) => !columnByHeader.has(header.toLowerCase()));
+  if (missingHeaders.length > 0) {
+    throw new AppError(400, `CSV is missing required columns: ${missingHeaders.join(', ')}`);
+  }
+
+  if (dataRows.length === 0) {
+    throw new AppError(400, 'CSV file has no data rows to import');
+  }
+
+  if (dataRows.length > MAX_IMPORT_ROWS) {
+    throw new AppError(400, `CSV can contain at most ${MAX_IMPORT_ROWS} data rows in one import`);
+  }
+
+  const errors = [];
+  const validRows = [];
+
+  dataRows.forEach((cells, index) => {
+    const rowNumber = index + 2;
+    const raw = {};
+
+    for (const field of CSV_FIELDS) {
+      const columnIndex = columnByHeader.get(field.toLowerCase());
+      if (columnIndex === undefined) continue;
+      raw[field] = (cells[columnIndex] ?? '').trim();
+    }
+
+    // Empty optional cells behave like an empty form field.
+    if (raw.status === '') delete raw.status;
+    if (raw.followUpDate === '') raw.followUpDate = null;
+    if (raw.followUpTime === '') raw.followUpTime = null;
+
+    const parsed = createApplicationSchema.safeParse(raw);
+    if (!parsed.success) {
+      errors.push({
+        row: rowNumber,
+        message: parsed.error.issues[0]?.message || 'Invalid row',
+      });
+      return;
+    }
+
+    validRows.push({ rowNumber, data: parsed.data });
+  });
+
+  let imported = 0;
+  for (const item of validRows) {
+    try {
+      await Application.create({ ...item.data, user: userId });
+      imported += 1;
+    } catch (error) {
+      errors.push({ row: item.rowNumber, message: error.message || 'Could not save this row' });
+    }
+  }
+
+  errors.sort((a, b) => a.row - b.row);
+
+  return {
+    totalRows: dataRows.length,
+    imported,
+    skipped: dataRows.length - imported,
+    errors: errors.slice(0, MAX_REPORTED_ERRORS),
+  };
 }

@@ -33,6 +33,11 @@ export const authMiddleware = asyncHandler(async (req, _res, next) => {
     throw new AppError(401, 'Account no longer exists. Please log in again.');
   }
 
+  // "Sign out everywhere" increments tokenVersion, which invalidates old tokens.
+  if ((payload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+    throw new AppError(401, 'Your session has ended. Please log in again.');
+  }
+
   req.user = user;
   next();
 });

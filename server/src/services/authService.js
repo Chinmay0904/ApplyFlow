@@ -15,8 +15,12 @@ export function sanitizeUser(user) {
   };
 }
 
-export function signToken(userId) {
-  return jwt.sign({ sub: String(userId) }, env.JWT_SECRET, {
+/**
+ * Sign a JWT for the user. `tv` (token version) is checked on every request,
+ * so incrementing it on the user document ends all existing sessions.
+ */
+export function signToken(userId, tokenVersion = 0) {
+  return jwt.sign({ sub: String(userId), tv: tokenVersion }, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN,
   });
 }
@@ -37,7 +41,7 @@ export async function registerUser({ name, email, password }) {
       email: normalizedEmail,
       password: passwordHash,
     });
-    return sanitizeUser(user);
+    return { user: sanitizeUser(user), tokenVersion: user.tokenVersion || 0 };
   } catch (error) {
     // Handle two simultaneous registrations with the same email.
     if (error?.code === 11000) {
@@ -60,11 +64,27 @@ export async function loginUser({ email, password }) {
     throw new AppError(401, 'Invalid email or password');
   }
 
-  return sanitizeUser(user);
+  return { user: sanitizeUser(user), tokenVersion: user.tokenVersion || 0 };
 }
 
 export async function getUserById(id) {
   const user = await User.findById(id);
+  if (!user) {
+    throw new AppError(401, 'Account no longer exists. Please log in again.');
+  }
+  return sanitizeUser(user);
+}
+
+/**
+ * End every existing session of the user by incrementing the token version.
+ * All tokens signed before this call stop working immediately.
+ */
+export async function revokeAllSessions(userId) {
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $inc: { tokenVersion: 1 } },
+    { new: true }
+  );
   if (!user) {
     throw new AppError(401, 'Account no longer exists. Please log in again.');
   }

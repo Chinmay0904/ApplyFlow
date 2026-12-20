@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,6 +6,7 @@ import StatusBadge from '../StatusBadge.jsx';
 import EmptyState from '../EmptyState.jsx';
 import ErrorState from '../ErrorState.jsx';
 import Notice from '../Notice.jsx';
+import ConfirmDialog from '../ConfirmDialog.jsx';
 
 describe('Common UI components', () => {
   it('renders the status label with a status class', () => {
@@ -45,5 +47,43 @@ describe('Common UI components', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Invalid email or password');
     await user.click(screen.getByRole('button', { name: 'Dismiss message' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('focuses the confirm dialog, closes on Escape and restores focus', async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open dialog
+          </button>
+          <ConfirmDialog
+            open={open}
+            title="Delete application?"
+            message="This cannot be undone."
+            onConfirm={() => setOpen(false)}
+            onCancel={() => {
+              setOpen(false);
+              onCancel();
+            }}
+          />
+        </>
+      );
+    }
+
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: 'Open dialog' });
+    await user.click(trigger);
+
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 });

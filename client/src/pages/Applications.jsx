@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import applicationApi from '../api/applicationApi.js';
 import useDebouncedValue from '../hooks/useDebouncedValue.js';
 import ApplicationFilters from '../components/applications/ApplicationFilters.jsx';
@@ -10,14 +10,39 @@ import EmptyState from '../components/common/EmptyState.jsx';
 import Notice from '../components/common/Notice.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmDialog from '../components/common/ConfirmDialog.jsx';
-import { BriefcaseIcon, PlusIcon, SearchIcon } from '../components/common/Icons.jsx';
-import { PAGE_SIZE } from '../utils/constants.js';
+import {
+  BriefcaseIcon,
+  DownloadIcon,
+  PlusIcon,
+  SearchIcon,
+  UploadIcon,
+} from '../components/common/Icons.jsx';
+import { APPLICATION_STATUSES, JOB_TYPES, PAGE_SIZE, SORT_OPTIONS } from '../utils/constants.js';
+import { todayUTC } from '../utils/dateUtils.js';
+import { saveBlob } from '../utils/download.js';
+
+const DEFAULT_FILTERS = { status: '', jobType: '', sort: 'newest', page: 1 };
+
+/** Read list filters from the URL so they survive refresh and Back navigation. */
+function readFilters(searchParams) {
+  const status = searchParams.get('status') || '';
+  const jobType = searchParams.get('jobType') || '';
+  const sort = searchParams.get('sort') || 'newest';
+  const page = Number.parseInt(searchParams.get('page') || '1', 10);
+  return {
+    status: APPLICATION_STATUSES.includes(status) ? status : '',
+    jobType: JOB_TYPES.includes(jobType) ? jobType : '',
+    sort: SORT_OPTIONS.some((option) => option.value === sort) ? sort : 'newest',
+    page: Number.isInteger(page) && page > 0 ? page : 1,
+  };
+}
 
 export default function Applications() {
   const location = useLocation();
-  const [searchInput, setSearchInput] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '');
   const debouncedSearch = useDebouncedValue(searchInput, 350);
-  const [filters, setFilters] = useState({ status: '', jobType: '', sort: 'newest', page: 1 });
+  const [filters, setFilters] = useState(() => readFilters(searchParams));
   const [data, setData] = useState({
     items: [],
     pagination: { page: 1, limit: PAGE_SIZE, total: 0, totalPages: 0 },
@@ -28,16 +53,35 @@ export default function Applications() {
   const [actionError, setActionError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const fileInputRef = useRef(null);
   const requestId = useRef(0);
 
   useEffect(() => {
     if (location.state?.message) setNotice(location.state.message);
   }, [location.state]);
 
-  // A new search always goes back to page 1.
+  const appliedSearch = debouncedSearch.trim();
+
+  // A new search always goes back to page 1. The first value comes from the URL.
+  const lastSearchRef = useRef(appliedSearch);
   useEffect(() => {
+    if (lastSearchRef.current === appliedSearch) return;
+    lastSearchRef.current = appliedSearch;
     setFilters((current) => (current.page === 1 ? current : { ...current, page: 1 }));
-  }, [debouncedSearch]);
+  }, [appliedSearch]);
+
+  // Keep the URL in sync with the applied search, filters, sort and page.
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (appliedSearch) next.set('search', appliedSearch);
+    if (filters.status) next.set('status', filters.status);
+    if (filters.jobType) next.set('jobType', filters.jobType);
+    if (filters.sort !== 'newest') next.set('sort', filters.sort);
+    if (filters.page > 1) next.set('page', String(filters.page));
+    setSearchParams(next, { replace: true });
+  }, [appliedSearch, filters, setSearchParams]);
 
   const fetchApplications = useCallback(async () => {
     const id = ++requestId.current;
@@ -49,7 +93,7 @@ export default function Applications() {
         limit: PAGE_SIZE,
         sort: filters.sort,
       };
-      if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+      if (appliedSearch) params.search = appliedSearch;
       if (filters.status) params.status = filters.status;
       if (filters.jobType) params.jobType = filters.jobType;
 
@@ -60,17 +104,17 @@ export default function Applications() {
     } finally {
       if (id === requestId.current) setLoading(false);
     }
-  }, [debouncedSearch, filters.page, filters.sort, filters.status, filters.jobType]);
+  }, [appliedSearch, filters.page, filters.sort, filters.status, filters.jobType]);
 
   useEffect(() => {
     fetchApplications();
   }, [fetchApplications]);
 
-  const hasActiveFilters = Boolean(debouncedSearch.trim() || filters.status || filters.jobType);
+  const hasActiveFilters = Boolean(appliedSearch || filters.status || filters.jobType);
 
   const clearFilters = () => {
     setSearchInput('');
-    setFilters({ status: '', jobType: '', sort: 'newest', page: 1 });
+    setFilters({ ...DEFAULT_FILTERS });
   };
 
   const handleDelete = async () => {
@@ -94,6 +138,61 @@ export default function Applications() {
     }
   };
 
+  const handleExport = async () => {
+    setNotice('');
+    setActionError('');
+    setExporting(true);
+    try {
+      const blob = await applicationApi.exportCsv();
+      saveBlob(blob, `applyflow-applications-${todayUTC()}.csv`);
+    } catch (err) {
+      setActionError(err.message || 'Could not export applications.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleImportFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setNotice('');
+    setActionError('');
+
+    if (file.size > 500 * 1024) {
+      setActionError('CSV file is too large. The maximum size is 500 KB.');
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const response = await applicationApi.importCsv(text);
+      const { imported, skipped, totalRows, errors = [] } = response.data;
+      const firstError = errors[0];
+
+      if (imported > 0) {
+        const skippedText =
+          skipped > 0 && firstError
+            ? ` Skipped ${skipped}. Row ${firstError.row}: ${firstError.message}`
+            : '';
+        setNotice(`Imported ${imported} of ${totalRows} applications.${skippedText}`);
+        // Show the full list again so the imported rows are visible.
+        setSearchInput('');
+        setFilters({ ...DEFAULT_FILTERS });
+        await fetchApplications();
+      } else {
+        const reason = firstError ? ` Row ${firstError.row}: ${firstError.message}` : '';
+        setActionError(`No applications were imported.${reason}`);
+      }
+    } catch (err) {
+      setActionError(err.message || 'Could not import the CSV file.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const { pagination } = data;
   const showingFrom = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
   const showingTo = Math.min(pagination.page * pagination.limit, pagination.total);
@@ -105,10 +204,41 @@ export default function Applications() {
           <h2>My Applications</h2>
           <p>Search, filter and manage every internship and job application.</p>
         </div>
-        <Link to="/applications/new" className="btn btn-primary">
-          <PlusIcon size={16} />
-          Add Application
-        </Link>
+        <div className="page-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={handleExport}
+            disabled={exporting || importing}
+            title="Download all your applications as a CSV file"
+          >
+            <DownloadIcon size={16} />
+            {exporting ? 'Exporting...' : 'Export CSV'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={importing || exporting}
+            title="Import applications from a CSV file"
+          >
+            <UploadIcon size={16} />
+            {importing ? 'Importing...' : 'Import CSV'}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="sr-only"
+            aria-label="Import applications from CSV file"
+            onChange={handleImportFile}
+            tabIndex={-1}
+          />
+          <Link to="/applications/new" className="btn btn-primary">
+            <PlusIcon size={16} />
+            Add Application
+          </Link>
+        </div>
       </div>
 
       {notice && (
@@ -172,6 +302,7 @@ export default function Applications() {
                 <ApplicationRow
                   key={application._id}
                   application={application}
+                  listSearch={location.search}
                   onDelete={() => setDeleteTarget(application)}
                 />
               ))}

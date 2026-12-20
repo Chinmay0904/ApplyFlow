@@ -21,10 +21,14 @@ export function getInitials(name = '') {
     .join('');
 }
 
+// Routes that already show their own "Add Application" button (or are the add form).
+const ROUTES_WITHOUT_TOPBAR_ADD = ['/applications', '/applications/new'];
+
 export default function Topbar({ onMenuClick }) {
   const location = useLocation();
   const { user } = useAuth();
   const title = getPageTitle(location.pathname);
+  const showAddButton = !ROUTES_WITHOUT_TOPBAR_ADD.includes(location.pathname);
 
   return (
     <header className="topbar">
@@ -41,10 +45,12 @@ export default function Topbar({ onMenuClick }) {
       </div>
 
       <div className="topbar-right">
-        <Link to="/applications/new" className="btn btn-primary btn-sm topbar-add">
-          <PlusIcon size={16} />
-          <span>Add Application</span>
-        </Link>
+        {showAddButton && (
+          <Link to="/applications/new" className="btn btn-primary btn-sm topbar-add">
+            <PlusIcon size={16} />
+            <span>Add Application</span>
+          </Link>
+        )}
         {user && (
           <div className="profile-chip" title={user.email}>
             <span className="avatar">{getInitials(user.name)}</span>

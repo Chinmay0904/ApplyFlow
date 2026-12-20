@@ -6,12 +6,20 @@ import ErrorState from '../components/common/ErrorState.jsx';
 import Notice from '../components/common/Notice.jsx';
 import StatusBadge from '../components/common/StatusBadge.jsx';
 import ConfirmDialog from '../components/common/ConfirmDialog.jsx';
-import { ArrowLeftIcon, ExternalLinkIcon, PencilIcon, TrashIcon } from '../components/common/Icons.jsx';
+import {
+  ArrowLeftIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  PencilIcon,
+  TrashIcon,
+} from '../components/common/Icons.jsx';
 import {
   describeFollowUpState,
   formatDate,
+  formatFollowUp,
   getFollowUpState,
 } from '../utils/dateUtils.js';
+import { saveBlob } from '../utils/download.js';
 
 function DetailItem({ label, children }) {
   return (
@@ -33,6 +41,11 @@ export default function ApplicationDetails() {
   const [actionError, setActionError] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [downloadingCalendar, setDownloadingCalendar] = useState(false);
+  // Filters from the list page, so back/delete return to the same results.
+  const listSearch = location.state?.listSearch || '';
+  const applicationsPath = `/applications${listSearch}`;
+  const detailState = listSearch ? { listSearch } : undefined;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,7 +73,7 @@ export default function ApplicationDetails() {
     setActionError('');
     try {
       await applicationApi.remove(id);
-      navigate('/applications', {
+      navigate(applicationsPath, {
         replace: true,
         state: { message: 'Application deleted successfully' },
       });
@@ -72,12 +85,31 @@ export default function ApplicationDetails() {
     }
   };
 
+  const handleCalendarDownload = async () => {
+    setActionError('');
+    setDownloadingCalendar(true);
+    try {
+      const blob = await applicationApi.downloadCalendar(id);
+      const slug =
+        application.companyName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 40) || 'application';
+      saveBlob(blob, `applyflow-${slug}.ics`);
+    } catch (err) {
+      setActionError(err.message || 'Could not download the calendar file.');
+    } finally {
+      setDownloadingCalendar(false);
+    }
+  };
+
   if (loading) return <LoadingState label="Loading application..." />;
 
   if (error || !application) {
     return (
       <div className="page-stack">
-        <Link to="/applications" className="back-link">
+        <Link to={applicationsPath} className="back-link">
           <ArrowLeftIcon size={16} />
           Back to applications
         </Link>
@@ -90,7 +122,7 @@ export default function ApplicationDetails() {
 
   return (
     <div className="page-stack">
-      <Link to="/applications" className="back-link">
+      <Link to={applicationsPath} className="back-link">
         <ArrowLeftIcon size={16} />
         Back to applications
       </Link>
@@ -116,7 +148,23 @@ export default function ApplicationDetails() {
             <p className="detail-role">{application.jobRole}</p>
           </div>
           <div className="detail-actions">
-            <Link to={`/applications/${application._id}/edit`} className="btn btn-secondary btn-sm">
+            {application.followUpDate && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleCalendarDownload}
+                disabled={downloadingCalendar}
+                title="Download a calendar file for this follow-up"
+              >
+                <DownloadIcon size={15} />
+                {downloadingCalendar ? 'Preparing...' : 'Add to calendar (.ics)'}
+              </button>
+            )}
+            <Link
+              to={`/applications/${application._id}/edit`}
+              state={detailState}
+              className="btn btn-secondary btn-sm"
+            >
               <PencilIcon size={15} />
               Edit
             </Link>
@@ -142,10 +190,11 @@ export default function ApplicationDetails() {
           <DetailItem label="Location">{application.location || '\u2014'}</DetailItem>
           <DetailItem label="Salary or stipend">{application.salary || '\u2014'}</DetailItem>
           <DetailItem label="Application date">{formatDate(application.applicationDate)}</DetailItem>
-          <DetailItem label="Follow-up date">
+          <DetailItem label="Follow-up">
             {application.followUpDate ? (
               <span className={`followup-text followup-${followUpState}`}>
-                {formatDate(application.followUpDate)} ({describeFollowUpState(application.followUpDate)})
+                {formatFollowUp(application.followUpDate, application.followUpTime)} (
+                {describeFollowUpState(application.followUpDate)})
               </span>
             ) : (
               'Not set'

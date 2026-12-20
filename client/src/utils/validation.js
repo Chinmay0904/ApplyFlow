@@ -65,6 +65,7 @@ export function emptyApplicationForm() {
     applicationDate: todayUTC(),
     status: 'Applied',
     followUpDate: '',
+    followUpTime: '',
     sourceUrl: '',
     jobDescription: '',
     notes: '',
@@ -111,6 +112,14 @@ export function validateApplicationForm(values) {
     errors.followUpDate = 'Follow-up date must be a valid date (YYYY-MM-DD)';
   }
 
+  if (values.followUpTime) {
+    if (!values.followUpDate) {
+      errors.followUpTime = 'Add a follow-up date before adding a follow-up time';
+    } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.followUpTime)) {
+      errors.followUpTime = 'Follow-up time must be a valid time (HH:mm)';
+    }
+  }
+
   if (values.sourceUrl?.trim() && !isValidHttpUrl(values.sourceUrl.trim())) {
     errors.sourceUrl = 'Source URL must be a valid http:// or https:// link';
   }
@@ -149,6 +158,7 @@ export function applicationToFormValues(application) {
     applicationDate: application.applicationDate ? application.applicationDate.slice(0, 10) : base.applicationDate,
     status: application.status || base.status,
     followUpDate: application.followUpDate ? application.followUpDate.slice(0, 10) : '',
+    followUpTime: application.followUpTime || '',
     sourceUrl: application.sourceUrl || '',
     jobDescription: application.jobDescription || '',
     notes: application.notes || '',
@@ -167,6 +177,7 @@ export function formValuesToPayload(values) {
     applicationDate: values.applicationDate,
     status: values.status,
     followUpDate: values.followUpDate || null,
+    followUpTime: values.followUpDate && values.followUpTime ? values.followUpTime : null,
     sourceUrl: values.sourceUrl.trim(),
     jobDescription: values.jobDescription.trim(),
     notes: values.notes.trim(),

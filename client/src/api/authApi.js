@@ -10,6 +10,9 @@ export const authApi = {
   logout() {
     return axiosInstance.post('/auth/logout').then((response) => response.data);
   },
+  logoutAll() {
+    return axiosInstance.post('/auth/logout-all').then((response) => response.data);
+  },
   me() {
     return axiosInstance.get('/auth/me').then((response) => response.data);
   },

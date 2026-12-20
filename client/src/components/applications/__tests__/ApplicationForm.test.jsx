@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import ApplicationForm from '../ApplicationForm.jsx';
@@ -85,6 +85,58 @@ describe('ApplicationForm', () => {
       notes: 'Referred by senior',
     });
     expect(payload.applicationDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('enables the follow-up time only after a date is set and submits both', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    renderForm({ onSubmit });
+
+    const dateInput = screen.getByLabelText(/Follow-up date/i);
+    const timeInput = screen.getByLabelText(/Follow-up time/i);
+    expect(timeInput).toBeDisabled();
+
+    await user.type(screen.getByLabelText(/Company name/i), 'Frigga Cloud Labs');
+    await user.type(screen.getByLabelText(/Job role/i), 'Software Developer Intern');
+
+    fireEvent.change(dateInput, { target: { value: '2026-12-25' } });
+    expect(timeInput).toBeEnabled();
+    fireEvent.change(timeInput, { target: { value: '14:30' } });
+
+    await user.click(screen.getByRole('button', { name: 'Save Application' }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      followUpDate: '2026-12-25',
+      followUpTime: '14:30',
+    });
+  });
+
+  it('clears the follow-up time when the date is cleared', () => {
+    renderForm({ initialValues: { followUpDate: '2026-12-25', followUpTime: '14:30' } });
+
+    const dateInput = screen.getByLabelText(/Follow-up date/i);
+    const timeInput = screen.getByLabelText(/Follow-up time/i);
+    expect(timeInput).toHaveValue('14:30');
+
+    fireEvent.change(dateInput, { target: { value: '' } });
+    expect(timeInput).toBeDisabled();
+    expect(timeInput).toHaveValue('');
+  });
+
+  it('validates that a follow-up time needs a date and has a valid format', () => {
+    expect(validateApplicationForm({ followUpTime: '14:30' })).toHaveProperty(
+      'followUpTime',
+      'Add a follow-up date before adding a follow-up time'
+    );
+    expect(
+      validateApplicationForm({ followUpDate: '2026-12-25', followUpTime: '25:00' })
+    ).toHaveProperty('followUpTime', 'Follow-up time must be a valid time (HH:mm)');
+    expect(
+      validateApplicationForm({ followUpDate: '2026-12-25', followUpTime: '14:30' })
+    ).not.toHaveProperty('followUpTime');
   });
 
   it('shows submission state and backend validation errors', async () => {

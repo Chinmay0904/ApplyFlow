@@ -46,9 +46,15 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  // Ends the session on every device. The user stays logged in here if the request fails.
+  const logoutAll = useCallback(async () => {
+    await authApi.logoutAll();
+    setUser(null);
+  }, []);
+
   const value = useMemo(
-    () => ({ user, initializing, login, register, logout }),
-    [user, initializing, login, register, logout]
+    () => ({ user, initializing, login, register, logout, logoutAll }),
+    [user, initializing, login, register, logout, logoutAll]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Applications from '../Applications.jsx';
 import applicationApi from '../../api/applicationApi.js';
 
@@ -12,16 +12,25 @@ vi.mock('../../api/applicationApi.js', () => ({
     create: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
+    downloadCalendar: vi.fn(),
+    exportCsv: vi.fn(),
+    importCsv: vi.fn(),
   },
 }));
 
-function renderApplications() {
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname + location.search}</div>;
+}
+
+function renderApplications(initialEntry = '/applications') {
   return render(
-    <MemoryRouter initialEntries={['/applications']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/applications" element={<Applications />} />
         <Route path="/applications/new" element={<div>Add Application Page</div>} />
       </Routes>
+      <LocationProbe />
     </MemoryRouter>
   );
 }
@@ -73,6 +82,122 @@ describe('Applications page', () => {
       'href',
       '/applications/65f000000000000000000001'
     );
+  });
+
+  it('restores search, filters, sort and page from the URL', async () => {
+    applicationApi.list.mockResolvedValue({
+      items: [],
+      pagination: { page: 2, limit: 8, total: 9, totalPages: 2 },
+    });
+
+    renderApplications('/applications?search=frigga&status=Assessment&sort=oldest&page=2');
+
+    expect(await screen.findByText('No matching applications')).toBeInTheDocument();
+    expect(applicationApi.list).toHaveBeenCalledWith({
+      page: 2,
+      limit: 8,
+      sort: 'oldest',
+      search: 'frigga',
+      status: 'Assessment',
+    });
+    expect(screen.getByLabelText('Filter by status')).toHaveValue('Assessment');
+    expect(screen.getByLabelText('Sort applications')).toHaveValue('oldest');
+  });
+
+  it('writes applied filters to the URL and resets the page', async () => {
+    const user = userEvent.setup();
+    applicationApi.list.mockResolvedValue({
+      items: [],
+      pagination: { page: 1, limit: 8, total: 0, totalPages: 0 },
+    });
+
+    renderApplications('/applications?page=2');
+    await screen.findByText('No applications yet');
+
+    await user.selectOptions(screen.getByLabelText('Filter by status'), 'Offer');
+
+    expect(screen.getByTestId('location')).toHaveTextContent('?status=Offer');
+    expect(screen.getByLabelText('Filter by status')).toHaveValue('Offer');
+    await waitFor(() => {
+      expect(applicationApi.list).toHaveBeenLastCalledWith({
+        page: 1,
+        limit: 8,
+        sort: 'newest',
+        status: 'Offer',
+      });
+    });
+  });
+
+  it('exports applications as a CSV download', async () => {
+    const user = userEvent.setup();
+    applicationApi.list.mockResolvedValue({
+      items: [],
+      pagination: { page: 1, limit: 8, total: 1, totalPages: 1 },
+    });
+    applicationApi.exportCsv.mockResolvedValue(new Blob(['companyName\nAcme'], { type: 'text/csv' }));
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    renderApplications();
+    await screen.findByText('No applications yet');
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+
+    await waitFor(() => expect(applicationApi.exportCsv).toHaveBeenCalledTimes(1));
+    expect(createObjectURL).toHaveBeenCalled();
+    expect(clickSpy).toHaveBeenCalled();
+
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+    clickSpy.mockRestore();
+  });
+
+  it('imports a CSV file and shows the import summary', async () => {
+    const user = userEvent.setup();
+    applicationApi.list.mockResolvedValue({
+      items: [],
+      pagination: { page: 1, limit: 8, total: 0, totalPages: 0 },
+    });
+    applicationApi.importCsv.mockResolvedValue({
+      success: true,
+      message: 'Imported 1 of 2 applications',
+      data: {
+        totalRows: 2,
+        imported: 1,
+        skipped: 1,
+        errors: [{ row: 3, message: 'Status must be one of: Applied' }],
+      },
+    });
+
+    renderApplications();
+    await screen.findByText('No applications yet');
+
+    const csv = 'companyName,jobRole\nAcme,Dev\n';
+    const file = new File([csv], 'apps.csv', { type: 'text/csv' });
+    await user.upload(screen.getByLabelText('Import applications from CSV file'), file);
+
+    await waitFor(() => expect(applicationApi.importCsv).toHaveBeenCalledWith(csv));
+    expect(await screen.findByText(/Imported 1 of 2 applications/)).toBeInTheDocument();
+    expect(screen.getByText(/Row 3: Status must be one of: Applied/)).toBeInTheDocument();
+  });
+
+  it('shows an error when the import fails', async () => {
+    const user = userEvent.setup();
+    applicationApi.list.mockResolvedValue({
+      items: [],
+      pagination: { page: 1, limit: 8, total: 0, totalPages: 0 },
+    });
+    applicationApi.importCsv.mockRejectedValue(new Error('CSV is missing required columns: jobType'));
+
+    renderApplications();
+    await screen.findByText('No applications yet');
+
+    const file = new File(['companyName\nAcme\n'], 'apps.csv', { type: 'text/csv' });
+    await user.upload(screen.getByLabelText('Import applications from CSV file'), file);
+
+    expect(
+      await screen.findByText('CSV is missing required columns: jobType')
+    ).toBeInTheDocument();
   });
 
   it('shows an error state with a retry button when the API fails', async () => {

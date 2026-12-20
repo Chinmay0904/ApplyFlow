@@ -38,6 +38,26 @@ export function formatDate(value, fallback = '\u2014') {
   });
 }
 
+/** Format a 24-hour HH:mm time (for example "14:30") as "2:30 PM". */
+export function formatTime(value, fallback = '') {
+  if (!value) return fallback;
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value));
+  if (!match) return fallback;
+  const date = new Date(Date.UTC(2000, 0, 1, Number(match[1]), Number(match[2])));
+  return date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  });
+}
+
+/** "Dec 25, 2026 at 2:30 PM" (or just the date when no time is set). */
+export function formatFollowUp(dateValue, timeValue) {
+  const date = formatDate(dateValue);
+  const time = formatTime(timeValue);
+  return time ? `${date} at ${time}` : date;
+}
+
 export function formatShortDate(dateString) {
   if (!isValidDateOnly(dateString)) return dateString;
   return new Date(`${dateString}T00:00:00.000Z`).toLocaleDateString('en-US', {

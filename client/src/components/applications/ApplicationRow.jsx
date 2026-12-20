@@ -5,17 +5,20 @@ import { getInitials } from '../layout/Topbar.jsx';
 import {
   describeFollowUpState,
   formatDate,
+  formatFollowUp,
   getFollowUpState,
 } from '../../utils/dateUtils.js';
 
-export default function ApplicationRow({ application, onDelete }) {
+export default function ApplicationRow({ application, onDelete, listSearch = '' }) {
   const followUpState = getFollowUpState(application.followUpDate);
   const detailsPath = `/applications/${application._id}`;
+  // Carry the list filters so the back link on details/edit can restore them.
+  const linkState = listSearch ? { listSearch } : undefined;
 
   return (
     <li className="app-row">
       <div className="app-row-main">
-        <Link to={detailsPath} className="app-row-title">
+        <Link to={detailsPath} state={linkState} className="app-row-title">
           <span className="avatar avatar-sm">{getInitials(application.companyName)}</span>
           <span>
             <strong>{application.companyName}</strong>
@@ -39,7 +42,8 @@ export default function ApplicationRow({ application, onDelete }) {
         <span className="meta-text">Applied {formatDate(application.applicationDate)}</span>
         {application.followUpDate ? (
           <span className={`meta-text followup-${followUpState}`}>
-            Follow-up {formatDate(application.followUpDate)} ({describeFollowUpState(application.followUpDate)})
+            Follow-up {formatFollowUp(application.followUpDate, application.followUpTime)} (
+            {describeFollowUpState(application.followUpDate)})
           </span>
         ) : (
           <span className="meta-text muted">No follow-up date</span>
@@ -49,11 +53,18 @@ export default function ApplicationRow({ application, onDelete }) {
       <div className="app-row-side">
         <StatusBadge status={application.status} />
         <div className="row-actions">
-          <Link to={detailsPath} className="icon-btn" aria-label={`View ${application.companyName}`} title="View details">
+          <Link
+            to={detailsPath}
+            state={linkState}
+            className="icon-btn"
+            aria-label={`View ${application.companyName}`}
+            title="View details"
+          >
             <EyeIcon size={16} />
           </Link>
           <Link
             to={`${detailsPath}/edit`}
+            state={linkState}
             className="icon-btn"
             aria-label={`Edit ${application.companyName}`}
             title="Edit application"

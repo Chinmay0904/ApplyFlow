@@ -11,7 +11,9 @@ All results below are from actual executions on **December 20, 2026**.
 | npm | 11.12.1 |
 | Database | Local MongoDB service at `127.0.0.1:27017` |
 | Test database | `applyflow_test` (separate from the development database `applyflow`) |
+| E2E test database | `applyflow_e2e` (created for the Playwright run and dropped afterwards) |
 | Browser used for manual E2E | Chromium (preview browser), desktop 1280–1440 px and mobile 390 × 844 |
+| Browser used for automated E2E | Google Chrome 159 (Playwright 1.66.1, `channel: 'chrome'`, headless) |
 
 ---
 
@@ -22,20 +24,32 @@ All results below are from actual executions on **December 20, 2026**.
 ```bash
 npm run test:server
 npm run test:client
+npm run test:e2e
 npm run lint
 npm run build
 ```
 
-### Results
+### Results (latest run after the follow-up, CSV, session and split-load changes)
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests (Vitest + Supertest) | `npm run test:server` | **4 files passed, 29 tests passed, 0 failed** |
-| Frontend tests (Vitest + React Testing Library) | `npm run test:client` | **6 files passed, 22 tests passed, 0 failed** |
+| Backend tests (Vitest + Supertest) | `npm run test:server` | **8 files passed, 55 tests passed, 0 failed** |
+| Frontend tests (Vitest + React Testing Library) | `npm run test:client` | **7 files passed, 34 tests passed, 0 failed** |
+| End-to-end test (Playwright) | `npm run test:e2e` | **1 passed** (4.5 s test, 12.2 s including server start) |
 | ESLint (server + client) | `npm run lint` | **exit 0, no errors, no warnings** |
-| Production build | `npm run build` | **exit 0**, `client/dist` built (JS ~686 kB, CSS ~23 kB; Vite warns the JS chunk is over 500 kB because of Recharts) |
+| Production build | `npm run build` | **exit 0**, `client/dist` built. Entry JS 242.25 kB (81.66 kB gzip); Dashboard chunk 414.57 kB (113.82 kB gzip) loaded on demand; CSS 23.51 kB (5.03 kB gzip) |
 
-### Backend test files (29 tests)
+Before route splitting the single JS bundle was about 689 kB (203 kB gzip). The entry download is
+now about 65 % smaller; charts load only when the Dashboard is opened.
+
+### Backend test files (55 tests)
+
+| File | Tests | What is verified |
+|---|---|---|
+| `server/tests/calendar.test.js` | 10 | Follow-up time saved with the date and defaults to `null`; invalid time (`25:99`, `2pm`) and a time without a date rejected; clearing the date clears the time; time-only update rejected without a date, accepted with a date; timed `.ics` download (content type, attachment filename, one-hour `DTSTART`/`DTEND`, title, location, URL, description, stable UID, 30-minute alarm, CRLF ending); all-day event without a time; one-hour event across midnight (`23:30` → next day `00:30`); escaping of commas and semicolons; no follow-up date → 400; another user's application → 404; invalid id → 400; login required |
+| `server/tests/csv.test.js` | 12 | Export only the logged-in user's applications with attachment headers and a header row; quoted notes with comma, quotes and newline survive; header-only file for an empty account; import saves valid rows and reports skipped rows with spreadsheet row numbers (status error at row 3, missing company at row 4); quoted cells with commas, quotes, newlines and BOM; imported rows stay private to the importing user; export → import round trip into a new account keeps all fields (`followUpTime`, status, notes, dates); empty file, missing body, header-only file and missing required columns rejected with clear messages; a time without a date in a row is skipped; login required; parser unit cases (quoted fields, escaped quotes, mixed line endings) and unclosed quote error |
+| `server/tests/session.test.js` | 2 | "Sign out everywhere" invalidates both the current token and a second device's token immediately (401 `Your session has ended. Please log in again.`), protected routes reject old tokens, logging in again gives a fresh working session while old tokens stay invalid; login required for `POST /api/auth/logout-all` |
+| `server/tests/rateLimitStore.test.js` | 2 | MongoDB rate-limit store increments hits and returns a stable reset time per window; independent counters per key; expired window starts again at 1; `decrement`; `resetKey`; `resetAll` only clears its own prefix and leaves the other limiter's counters |
 
 | File | Tests | What is verified |
 |---|---|---|
@@ -44,16 +58,17 @@ npm run build
 | `server/tests/dashboard.test.js` | 4 | Empty summary for a new user (all 7 statuses with 0, empty lists); real counts by status, activity grouped by application date, recent applications limited to 5 newest first, overdue / due today / upcoming lists excluding closed applications; summary updates after create, update and delete; another user's applications never appear |
 | `server/tests/health.test.js` | 4 | `GET /api/health` reports API ok and database connected; unknown `/api/*` returns JSON 404; starting the server with an unreachable MongoDB URI fails fast with exit code 1 and `Failed to start ApplyFlow server`; starting with missing environment variables fails with `Invalid environment configuration` |
 
-### Frontend test files (22 tests)
+### Frontend test files (34 tests)
 
 | File | Tests | What is verified |
 |---|---|---|
 | `client/src/pages/__tests__/Login.test.jsx` | 4 | Empty submit shows validation errors and does not call the API; invalid email shows an error; valid login sends trimmed email, calls the API and navigates to the dashboard; backend error message is displayed |
 | `client/src/pages/__tests__/Register.test.jsx` | 3 | Required fields, short password and mismatched passwords are validated without calling the API; valid registration sends all four fields and redirects; duplicate email error from the backend is displayed |
-| `client/src/components/applications/__tests__/ApplicationForm.test.jsx` | 4 | Required errors for empty submission (company, role, date); invalid source URL message; date validator rejects impossible dates (`2026-13-45`, `2026-02-30`); valid submission sends the expected payload; button shows "Saving..." while submitting and backend field errors are shown |
-| `client/src/components/common/__tests__/CommonComponents.test.jsx` | 4 | StatusBadge renders label and status class; EmptyState shows title, message and action; ErrorState shows message and calls `onRetry`; Notice shows role and closes |
+| `client/src/components/applications/__tests__/ApplicationForm.test.jsx` | 7 | Required errors for empty submission (company, role, date); invalid source URL message; date validator rejects impossible dates (`2026-13-45`, `2026-02-30`); valid submission sends the expected payload; button shows "Saving..." while submitting and backend field errors are shown; follow-up time is disabled until a date is set, then submitted with the date; clearing the date clears and disables the time; validator requires a date for a time and a valid `HH:mm` format |
+| `client/src/components/common/__tests__/CommonComponents.test.jsx` | 5 | StatusBadge renders label and status class; EmptyState shows title, message and action; ErrorState shows message and calls `onRetry`; Notice shows role and closes; ConfirmDialog focuses Cancel, closes on Escape and restores focus to the trigger |
 | `client/src/routes/ProtectedRoute.test.jsx` | 4 | Session loader while initializing; unauthenticated user redirected to login; authenticated user sees protected content; logged-in user sent away from login |
-| `client/src/pages/__tests__/Applications.test.jsx` | 3 | Empty state with "Add your first application" link; rows render company, status badge, result summary and view link; API error shows error state and the retry button reloads the list |
+| `client/src/pages/__tests__/Applications.test.jsx` | 8 | Empty state with "Add your first application" link; rows render company, status badge, result summary and view link; search, filters, sort and page are restored from the URL; filter changes are written to the URL and go back to page 1; export button calls the CSV API and triggers a file download; import upload sends the file text and shows the imported/skipped summary with the first bad row; failed import shows the backend error; API error shows error state and the retry button reloads the list |
+| `client/src/pages/__tests__/ApplicationDetails.test.jsx` | 3 | Follow-up shows the date and formatted time (`Dec 25, 2026 at 2:30 PM`); "Add to calendar (.ics)" calls the calendar API and saves `applyflow-<company>.ics`; the button is hidden when no follow-up date is set; a failed download shows an error notice |
 
 ### Test development notes
 
@@ -81,12 +96,16 @@ During test development these issues were fixed:
 | 10 | Invalid dates | `applications.test.js` (`not-a-date`, `2024-02-31`, `2026-13-45`); UI validator test | Pass — 400 / client error |
 | 11 | Invalid URLs | `applications.test.js` (`javascript:alert(1)`, `not a url`); UI validator test | Pass — 400 / client error |
 | 12 | MongoDB connection failure | `health.test.js` → "fails fast with a clear error when the MongoDB connection fails" (spawns `node src/server.js` with `mongodb://127.0.0.1:1/...`) | Pass — exit code 1, clear error message |
+| 13 | Old token after "Sign out everywhere" | `session.test.js` → "invalidates all existing tokens immediately, including tokens on other devices" | Pass — 401 `Your session has ended. Please log in again.`; new login works, old tokens stay invalid |
+| 14 | Reading another user's calendar file or CSV | `calendar.test.js` (other user's `.ics` → 404), `csv.test.js` (export lists only own rows, import is private to the importer) | Pass |
+| 15 | Malicious CSV content | `csv.test.js` (escaped quotes, newlines in quoted cells, invalid rows skipped, enum/date validation via the same Zod schema, max 1000 rows, 500 KB limit) | Pass — invalid rows are reported by row number and not saved |
 
 ### Additional security and production checks (live, with curl)
 
 | Check | Evidence | Actual result |
 |---|---|---|
-| Authentication rate limiting | 22 login attempts against the production-mode server after 1 earlier login | Requests 1–19 → 401; request 20 and later → **429** `Too many login or registration attempts. Please try again later.` |
+| Authentication rate limiting | 22 login attempts against the production-mode server after 1 earlier login (run while limits were in memory) | Requests 1–19 → 401; request 20 and later → **429** `Too many login or registration attempts. Please try again later.` |
+| Rate limits in MongoDB (after the shared-store change) | 21 login attempts with a test `X-Forwarded-For` address against the dev server; then the counter documents for that test address were deleted | Requests 1–20 → **401** `Invalid email or password`; request 21 → **429** `Too many login or registration attempts. Please try again later.`; counters appeared in `ratelimitcounters` (see section 4) |
 | Production cookie flags | `POST /api/auth/login` response headers in production mode | `Set-Cookie: token=...; Max-Age=604800; Path=/; HttpOnly; Secure; SameSite=Lax` |
 | Secrets not returned | Register / login / me responses; tests | No `password` field in any response; `server/.env` is gitignored |
 | CORS allow-list | Register attempt from origin `http://127.0.0.1:5173` before the fix | 403 `Origin not allowed by CORS` → fixed (see bugs below) |
@@ -108,7 +127,8 @@ During test development these issues were fixed:
 
 Performed in a real Chromium browser against the running Vite frontend (proxying to the Express
 API) and MongoDB. Demo accounts created during verification: `chinmay.demo@example.com` and
-`second.user@example.com`.
+`second.user@example.com`. Both demo accounts and their 4 sample applications were deleted from
+the local database after verification, so the app starts with no demo data.
 
 | # | Step | Observation |
 |---|---|---|
@@ -157,21 +177,77 @@ API) and MongoDB. Demo accounts created during verification: `chinmay.demo@examp
      Re-measured: dashboard 375, applications 375, follow-ups 375, details 375 (scrollbar-adjusted).
 3. **Dashboard chart and layout polish**
    - Status chart x-axis labels ("Assessment", "Interview") overlapped; ticks are now rotated.
-   - At 1280 px the six stat cards wrapped as 5 + 1; the grid is now 3 × 2 below 1400 px and
-     6 × 1 from 1400 px.
+   - The stat card grid wrapped badly at 1280 px. The dashboard now shows one card per status
+     (8 cards: Total, Wishlist, Applied, Assessments, Interviews, Offers, Rejected, Withdrawn) so
+     the status cards always add up to the total. The grid is 4 × 2 on desktop and 2 columns on
+     screens up to 720 px.
    - Charts now honor `prefers-reduced-motion` (animations off when reduced motion is requested).
 
 These were ordinary development bugs found and fixed before delivery. No known open bugs remain
 in the tested workflows.
 
+### Improvements from a final review pass
+
+After the first delivery the running app was reviewed again in the browser. These changes were
+made and verified (client tests: 25 passed; lint and build pass):
+
+1. **Duplicate or dead topbar button.** "Add Application" appeared both in the topbar and in the
+   page heading on My Applications, and did nothing on the Add Application page itself. The
+   topbar button is now hidden on `/applications` and `/applications/new`.
+2. **Dashboard cards did not match the total.** Wishlist and Withdrawn had no card, so the cards
+   could add up to less than "Total Applications". Both cards were added; the status chart
+   already showed all 7 statuses.
+3. **Filters were lost after viewing an application or refreshing.** Search, status, job type,
+   sort and page now live in the URL query string (for example
+   `/applications?search=frigga&status=Assessment&page=2`). Filter changes replace the current
+   history entry, and the Details, Edit and Delete flows carry the query string back to the list
+   and through the "Back to applications" links.
+4. **Confirmation dialog accessibility.** The dialog now moves focus to Cancel when it opens,
+   keeps Tab focus inside the dialog, locks page scroll, closes on Escape and returns focus to
+   the button that opened it (unit test added).
+5. **Form Cancel could leave the app.** Cancel used browser history, so opening a form by URL
+   and pressing Cancel could go away from ApplyFlow. Cancel now goes to the details page when
+   editing and to the list when adding.
+6. **React Router console warnings.** The router now sets the `v7_startTransition` and
+   `v7_relativeSplatPath` future flags, so the development console shows no router warnings.
+
+The dashboard, applications list and application form screenshots in `docs/screenshots/` were
+captured again after these changes.
+
 ---
 
-## 5. Not covered / limitations of this testing
+## 5. Follow-up additions (follow-up time, calendar, CSV, split load, sessions, E2E)
 
-- No automated browser E2E framework (Playwright/Cypress); browser verification was manual,
-  supported by temporary headless Chrome screenshot runs that also logged page errors (none
-  occurred except the expected 401 from `/api/auth/me` when logged out).
+Added after the delivery review, all on December 20, 2026:
+
+| Change | How it was checked | Result |
+|---|---|---|
+| Optional follow-up time and "Add to calendar (.ics)" button | Backend `calendar.test.js` (10 tests), client `ApplicationDetails.test.jsx` (3) and `ApplicationForm.test.jsx` (2 new), Playwright E2E (sets `14:30`, edits, downloads `.ics` and checks the event) | Pass |
+| CSV export and import | Backend `csv.test.js` (12 tests), client `Applications.test.jsx` (3 new), Playwright E2E (exports a file and imports one valid + one invalid row) | Pass |
+| Lazy-loaded routes / charts on demand | `npm run build`: entry chunk went from ~689 kB (203 kB gzip) to 242.25 kB (81.66 kB gzip); Recharts is in the Dashboard chunk (414.57 kB, 113.82 kB gzip). Client tests (34) and E2E still pass with lazy pages | Pass |
+| "Sign out everywhere" | Backend `session.test.js` (2 tests), Playwright E2E (clicks the button and confirms the saved cookie now gets 401) | Pass |
+| Shared rate-limit storage in MongoDB | `rateLimitStore.test.js` (2 tests), live 429 check against the dev server described in section 2, and the E2E run (which runs in development mode, so every request used the MongoDB store) | Pass |
+| Playwright end-to-end test | `npm run test:e2e` — starts its own API (5001), Vite (5174) and database `applyflow_e2e`, drops the database at the end | **1 passed** (4.5 s) |
+
+The E2E test covers: register → dashboard empty state → add application with follow-up date and
+time → details page (formatted time) → edit status to Interview and notes (time kept) → dashboard
+real counts (Total 1, Interviews 1) → Follow-ups page (Upcoming, with time) → `.ics` download and
+content checks → CSV export and content checks → CSV import (1 valid, 1 invalid row with row
+number) → delete both applications → "Sign out everywhere" → old cookie returns 401.
+
+One integration issue was found while building the E2E test: a row-number expectation in the test
+itself was wrong (the first data row is spreadsheet row 2, so the bad second row is row 3). The
+test was corrected; no application code was changed for it.
+
+## 6. Not covered / limitations of this testing
+
+- The Playwright suite has one test for the main desktop workflow. Mobile layouts, error paths and
+  multi-user isolation are covered by API and component tests, not by browser tests. The E2E test
+  uses the installed Google Chrome (`channel: 'chrome'`) and was not run in CI.
 - All executed tests used a local MongoDB instance; the Atlas connection-string path is
   configured but was not exercised against a live Atlas cluster.
-- Rate limiting was verified live in production mode; it is intentionally skipped in
-  `NODE_ENV=test`. Multi-process rate limiting (shared store) is not implemented.
+- Rate limiting is intentionally skipped in `NODE_ENV=test`; the MongoDB store is tested
+directly, and the 429 response was verified live (sections 2 and 5). Multi-instance behaviour
+with several servers at the same time was not load-tested.
+- CSV import has no preview or duplicate detection, and the calendar file contains one follow-up
+event per application (no automatic sync with calendars).

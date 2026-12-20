@@ -12,11 +12,13 @@ import StatusChart from '../components/dashboard/StatusChart.jsx';
 import ActivityChart from '../components/dashboard/ActivityChart.jsx';
 import FollowUpPanel from '../components/dashboard/FollowUpPanel.jsx';
 import {
+  BookmarkIcon,
   BriefcaseIcon,
   CalendarIcon,
   CheckCircleIcon,
   ClockIcon,
   InboxIcon,
+  MinusCircleIcon,
   XIcon,
 } from '../components/common/Icons.jsx';
 import { getInitials } from '../components/layout/Topbar.jsx';
@@ -58,13 +60,16 @@ export default function Dashboard() {
   const counts = Object.fromEntries(summary.byStatus.map((entry) => [entry.status, entry.count]));
   const firstName = user?.name?.split(' ')[0] || 'there';
 
+  // Every status gets a card, so the status cards always add up to the total.
   const cards = [
     { label: 'Total Applications', value: summary.total, tone: 'blue', icon: <BriefcaseIcon size={18} /> },
+    { label: 'Wishlist', value: counts.Wishlist || 0, tone: 'slate', icon: <BookmarkIcon size={18} /> },
     { label: 'Applied', value: counts.Applied || 0, tone: 'blue', icon: <InboxIcon size={18} /> },
     { label: 'Assessments', value: counts.Assessment || 0, tone: 'amber', icon: <ClockIcon size={18} /> },
     { label: 'Interviews', value: counts.Interview || 0, tone: 'violet', icon: <CalendarIcon size={18} /> },
     { label: 'Offers', value: counts.Offer || 0, tone: 'green', icon: <CheckCircleIcon size={18} /> },
     { label: 'Rejected', value: counts.Rejected || 0, tone: 'red', icon: <XIcon size={18} /> },
+    { label: 'Withdrawn', value: counts.Withdrawn || 0, tone: 'slate', icon: <MinusCircleIcon size={18} /> },
   ];
 
   return (

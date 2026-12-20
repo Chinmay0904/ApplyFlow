@@ -23,6 +23,9 @@ Base URL: `http://localhost:5000/api` (development) or `/api` on the same origin
   also include `pagination`.
 - Dates in requests use `YYYY-MM-DD` (calendar date, stored as UTC midnight). Date fields in
   responses are ISO strings (`2026-12-24T00:00:00.000Z`) or `null`.
+- `followUpTime` is an optional 24-hour `HH:mm` string (for example `14:30`). It is only valid
+  together with a `followUpDate`. Clearing the date also clears the time.
+- CSV and calendar endpoints return file data (`text/csv`, `text/calendar`), not JSON.
 
 ## Status codes
 
@@ -112,6 +115,22 @@ Response `200`:
 { "success": true, "message": "Logged out successfully", "data": {} }
 ```
 
+### `POST /api/auth/logout-all`
+
+Requires auth cookie. **Sign out everywhere.** Increments the user's token version, so every JWT
+issued before this request (on this device and on all other devices) stops working immediately,
+and clears the cookie.
+
+Response `200`:
+
+```json
+{ "success": true, "message": "Logged out from all devices successfully", "data": {} }
+```
+
+Errors: `401` when not logged in. Later requests with an old token return `401`
+`"Your session has ended. Please log in again."`. Logging in again issues a new token that works;
+old tokens stay invalid.
+
 ### `GET /api/auth/me`
 
 Requires auth cookie.
@@ -151,6 +170,7 @@ user's records. Request body fields other than the documented ones (for example 
   "applicationDate": "2026-12-20T00:00:00.000Z",
   "status": "Assessment",
   "followUpDate": "2026-12-24T00:00:00.000Z",
+  "followUpTime": "14:30",
   "notes": "Referred by college senior.",
   "createdAt": "2026-12-20T09:31:12.000Z",
   "updatedAt": "2026-12-20T09:35:40.000Z"
@@ -172,6 +192,7 @@ Request (required fields: `companyName`, `jobRole`, `jobType`, `workMode`, `appl
   "applicationDate": "2026-12-20",
   "status": "Applied",
   "followUpDate": "2026-12-24",
+  "followUpTime": "14:30",
   "sourceUrl": "https://friggacloud.com/careers",
   "jobDescription": "Build MERN features and REST APIs.",
   "notes": "Referred by college senior."
@@ -184,6 +205,7 @@ Rules:
 - `status`: `Wishlist` | `Applied` | `Assessment` | `Interview` | `Offer` | `Rejected` | `Withdrawn` (default `Applied`)
 - `sourceUrl`: empty or a valid `http(s)` URL
 - `followUpDate`: `YYYY-MM-DD`, `null` or omitted
+- `followUpTime`: `HH:mm` (24-hour), `null` or omitted; requires a `followUpDate` (otherwise `400 "Set a follow-up date before adding a follow-up time"`)
 - `location`, `jobDescription`, `salary`, `notes`: optional strings (max lengths 120 / 5000 / 100 / 5000)
 
 Response `201`:
@@ -238,8 +260,9 @@ Partial update: send only the fields to change. At least one valid field is requ
 { "status": "Assessment", "followUpDate": "2026-12-24", "notes": "Online coding test" }
 ```
 
-To clear the follow-up date send `{ "followUpDate": null }`. Empty strings for required text
-fields (e.g. `{ "companyName": "" }`) are rejected. Unknown fields are ignored.
+To clear the follow-up date send `{ "followUpDate": null }`; this also clears `followUpTime` unless
+a new time is sent. Sending a time without any date on the record returns `400`. Empty strings for
+required text fields (e.g. `{ "companyName": "" }`) are rejected. Unknown fields are ignored.
 
 Response `200`: `{ "success": true, "message": "Application updated successfully", "data": { } }`
 
@@ -250,6 +273,120 @@ Errors: `400` invalid id / no fields / validation error, `404` not found, `401`.
 Response `200`: `{ "success": true, "message": "Application deleted successfully", "data": { } }`
 
 Errors: `400` invalid id, `404` not found, `401`.
+
+### `GET /api/applications/export`
+
+Downloads **all** applications of the logged-in user (newest first) as a CSV file.
+
+Headers:
+
+```text
+Content-Type: text/csv; charset=utf-8
+Content-Disposition: attachment; filename="applyflow-applications-YYYY-MM-DD.csv"
+```
+
+- File starts with a UTF-8 BOM and uses CRLF line endings (opens correctly in Excel).
+- Columns: `companyName, jobRole, jobType, location, workMode, sourceUrl, salary,
+  applicationDate, status, followUpDate, followUpTime, notes, jobDescription`.
+- Dates are `YYYY-MM-DD`; an empty follow-up date or time is an empty cell.
+- A user with no applications receives the header row only.
+
+Errors: `401`.
+
+### `POST /api/applications/import`
+
+Imports applications from CSV text. Request:
+
+```json
+{ "csv": "companyName,jobRole,jobType,workMode,applicationDate,status,notes\nAcme Corp,Frontend Intern,Internship,Remote,2026-12-01,Applied,Referred by friend\n" }
+```
+
+- Required header columns (case-insensitive): `companyName`, `jobRole`, `jobType`, `workMode`,
+  `applicationDate`. Other known columns (`location`, `sourceUrl`, `salary`, `status`,
+  `followUpDate`, `followUpTime`, `notes`, `jobDescription`) are optional; unknown columns are
+  ignored. The export header is accepted as-is.
+- Supports quoted cells, escaped quotes (`""`), commas and newlines inside quotes, CRLF or LF
+  line endings and a UTF-8 BOM.
+- Each row is validated with the same rules as `POST /api/applications`. Valid rows are saved;
+  invalid rows are skipped and reported.
+- Row numbers in `errors` are spreadsheet row numbers: the header is row 1, the first data row is
+  row 2. At most 20 errors are returned, while `skipped` counts all skipped rows.
+- Limits: CSV text up to 500,000 characters (about 500 KB) and 1000 data rows per request.
+- Empty optional cells behave like an empty form field (`status` empty → `Applied`).
+
+Response `200`:
+
+```json
+{
+  "success": true,
+  "message": "Imported 2 of 4 applications",
+  "data": {
+    "totalRows": 4,
+    "imported": 2,
+    "skipped": 2,
+    "errors": [
+      { "row": 3, "message": "Status must be one of: Wishlist, Applied, Assessment, Interview, Offer, Rejected, Withdrawn" },
+      { "row": 4, "message": "Company name is required" }
+    ]
+  }
+}
+```
+
+Errors: `400` `"CSV content is required"`, `"CSV file is empty"`, `"CSV is missing required columns: ..."`,
+`"CSV file has no data rows to import"`, `"CSV can contain at most 1000 data rows in one import"`,
+`"CSV contains an unclosed quoted value"`, `401`. Imported records belong to the logged-in user.
+
+### `GET /api/applications/:id/calendar`
+
+Downloads an iCalendar (RFC 5545) file for the application's follow-up. Requires a follow-up date.
+Event details:
+
+- With `followUpTime`: a one-hour event at that clock time (`DTSTART:YYYYMMDDTHHmmss`,
+  `DTEND` one hour later, floating local time with no timezone suffix), with a display alarm
+  30 minutes before.
+- Without `followUpTime`: an all-day event (`DTSTART;VALUE=DATE`, `DTEND;VALUE=DATE` next day).
+- `SUMMARY`: `Interview: Company (Role)` for status `Interview`, `Assessment: ...` for status
+  `Assessment`, otherwise `Follow-up: ...`. `DESCRIPTION` lists status, role, job type, location,
+  salary, source URL and notes. Text is escaped per RFC 5545 and long lines are folded.
+- `UID` is stable for the same application and follow-up date/time, so downloading again updates
+  the same calendar event in most calendar apps.
+
+Headers:
+
+```text
+Content-Type: text/calendar; charset=utf-8
+Content-Disposition: attachment; filename="applyflow-<company-slug>.ics"
+```
+
+Example body:
+
+```text
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//ApplyFlow//Application Tracker//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+DTSTART:20261224T143000
+DTEND:20261224T153000
+UID:applyflow-6b27a060e635346dac6447dd-20261224T1430@applyflow.app
+DTSTAMP:20261220T093540Z
+SUMMARY:Interview: Frigga Cloud Labs (Software Developer Intern)
+DESCRIPTION:Status: Interview\nRole: Software Developer Intern...
+LOCATION:Pune\, India\, Hybrid
+URL:https://friggacloud.com/careers
+STATUS:CONFIRMED
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Interview reminder
+TRIGGER:-PT30M
+END:VALARM
+END:VEVENT
+END:VCALENDAR
+```
+
+Errors: `400` invalid id, `400` `"Set a follow-up date before downloading a calendar file"` when no
+follow-up date is set, `404` not found or owned by another user, `401`.
 
 ---
 

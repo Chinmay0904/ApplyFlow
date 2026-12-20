@@ -24,6 +24,22 @@ export const applicationApi = {
     const response = await axiosInstance.delete(`/applications/${id}`);
     return response.data;
   },
+  async downloadCalendar(id) {
+    const response = await axiosInstance.get(`/applications/${id}/calendar`, {
+      responseType: 'blob',
+    });
+    return response.data;
+  },
+  async exportCsv() {
+    const response = await axiosInstance.get('/applications/export', {
+      responseType: 'blob',
+    });
+    return response.data;
+  },
+  async importCsv(csv) {
+    const response = await axiosInstance.post('/applications/import', { csv });
+    return response.data;
+  },
 };
 
 export default applicationApi;

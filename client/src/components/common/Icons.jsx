@@ -158,3 +158,38 @@ export const ExternalLinkIcon = (props) => (
     <path d="M15 3h6v6M10 14L21 3" />
   </Icon>
 );
+
+export const BookmarkIcon = (props) => (
+  <Icon {...props}>
+    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+  </Icon>
+);
+
+export const MinusCircleIcon = (props) => (
+  <Icon {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M8 12h8" />
+  </Icon>
+);
+
+export const DownloadIcon = (props) => (
+  <Icon {...props}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <path d="M7 10l5 5 5-5M12 15V3" />
+  </Icon>
+);
+
+export const UploadIcon = (props) => (
+  <Icon {...props}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <path d="M17 8l-5-5-5 5M12 3v12" />
+  </Icon>
+);
+
+export const DevicesIcon = (props) => (
+  <Icon {...props}>
+    <rect x="2" y="4" width="14" height="10" rx="2" />
+    <path d="M6 18h6M9 14v4" />
+    <rect x="17" y="8" width="5" height="12" rx="1.5" />
+  </Icon>
+);
