@@ -1,0 +1,28 @@
+{
+  "name": "applyflow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ApplyFlow - Internship and Job Application Tracker (MERN stack)",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,green \"npm run dev -w applyflow-server\" \"npm run dev -w applyflow-client\"",
+    "dev:server": "npm run dev -w applyflow-server",
+    "dev:client": "npm run dev -w applyflow-client",
+    "build": "npm run build -w applyflow-client",
+    "start": "cross-env NODE_ENV=production npm run start -w applyflow-server",
+    "test": "npm run test -w applyflow-server && npm run test -w applyflow-client",
+    "test:server": "npm run test -w applyflow-server",
+    "test:client": "npm run test -w applyflow-client",
+    "lint": "npm run lint -w applyflow-server && npm run lint -w applyflow-client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

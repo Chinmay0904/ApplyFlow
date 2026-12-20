@@ -1,0 +1,104 @@
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import Notice from '../components/common/Notice.jsx';
+import { validateLoginForm } from '../utils/validation.js';
+
+export default function Login() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [values, setValues] = useState({ email: '', password: '' });
+  const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setValues((current) => ({ ...current, [name]: value }));
+    setErrors((current) => {
+      if (!current[name]) return current;
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setServerError('');
+    const validationErrors = validateLoginForm(values);
+    setErrors(validationErrors);
+    if (Object.keys(validationErrors).length > 0) return;
+
+    setSubmitting(true);
+    try {
+      await login({ email: values.email.trim(), password: values.password });
+      const from = location.state?.from;
+      navigate(from && from !== '/login' ? from : '/dashboard', { replace: true });
+    } catch (error) {
+      setServerError(error.message || 'Could not log in. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="auth-form">
+      <h2>Welcome back</h2>
+      <p className="auth-subtitle">Log in to continue tracking your applications.</p>
+
+      {serverError && <Notice type="error">{serverError}</Notice>}
+
+      <form onSubmit={handleSubmit} noValidate>
+        <div className="form-field">
+          <label htmlFor="email">Email</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={values.email}
+            onChange={handleChange}
+            className={errors.email ? 'has-error' : ''}
+            aria-invalid={Boolean(errors.email)}
+          />
+          {errors.email && (
+            <p className="field-error" role="alert">
+              {errors.email}
+            </p>
+          )}
+        </div>
+
+        <div className="form-field">
+          <label htmlFor="password">Password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Enter your password"
+            value={values.password}
+            onChange={handleChange}
+            className={errors.password ? 'has-error' : ''}
+            aria-invalid={Boolean(errors.password)}
+          />
+          {errors.password && (
+            <p className="field-error" role="alert">
+              {errors.password}
+            </p>
+          )}
+        </div>
+
+        <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+          {submitting ? 'Logging in...' : 'Log in'}
+        </button>
+      </form>
+
+      <p className="auth-switch">
+        New to ApplyFlow? <Link to="/register">Create an account</Link>
+      </p>
+    </div>
+  );
+}
