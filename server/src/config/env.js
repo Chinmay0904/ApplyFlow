@@ -10,7 +10,11 @@ dotenv.config({ path: process.env.ENV_FILE || '.env' });
  */
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+  // An empty PORT or PORT=0 (some shells export it) falls back to the default port.
+  PORT: z.preprocess(
+    (value) => (value === '' || value === undefined || value === '0' || value === 0 ? undefined : value),
+    z.coerce.number().int().min(1).max(65535).default(5000)
+  ),
   MONGODB_URI: z
     .string()
     .min(1, 'MONGODB_URI is required')
