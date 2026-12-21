@@ -11,9 +11,25 @@ const FALLBACK_TIMEZONES = [
   'UTC',
 ];
 
+// Chrome on Windows still reports some older timezone names (for example Asia/Calcutta).
+// Map them to the current names so the app shows the same name everywhere.
+const TIMEZONE_ALIASES = {
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+};
+
+export function normalizeTimezone(zone) {
+  return TIMEZONE_ALIASES[zone] || zone;
+}
+
 export function getBrowserTimezone() {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    return normalizeTimezone(zone);
   } catch {
     return 'UTC';
   }
@@ -31,7 +47,7 @@ export function getTimezoneOptions(current = '') {
   }
   if (zones.length === 0) zones = FALLBACK_TIMEZONES;
 
-  const set = new Set(zones);
+  const set = new Set(zones.map((zone) => normalizeTimezone(zone)));
   // Some browsers list old aliases only (for example Asia/Calcutta),
   // so the common names are always available too.
   ['Asia/Kolkata', 'UTC', current, getBrowserTimezone()]

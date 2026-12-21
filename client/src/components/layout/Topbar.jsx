@@ -94,7 +94,12 @@ export default function Topbar({ onMenuClick }) {
 
       <div className="topbar-right">
         {showAddButton && (
-          <Link to="/applications/new" className="btn btn-primary btn-sm topbar-add">
+          <Link
+            to="/applications/new"
+            className="btn btn-primary btn-sm topbar-add"
+            aria-label="Add Application"
+            title="Add Application"
+          >
             <PlusIcon size={16} />
             <span>Add Application</span>
           </Link>
