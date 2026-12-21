@@ -53,6 +53,7 @@ export default function Sidebar({ open, onClose }) {
       </div>
 
       <nav className="sidebar-nav">
+        <span className="sidebar-section-label">Workspace</span>
         <NavLink to="/dashboard" className={navClass} onClick={onClose}>
           <DashboardIcon size={18} />
           Dashboard

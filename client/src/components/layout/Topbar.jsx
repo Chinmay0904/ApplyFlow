@@ -53,7 +53,10 @@ export default function Topbar({ onMenuClick }) {
         )}
         {user && (
           <div className="profile-chip" title={user.email}>
-            <span className="avatar">{getInitials(user.name)}</span>
+            <span className="avatar-wrap">
+              <span className="avatar">{getInitials(user.name)}</span>
+              <span className="online-dot" aria-hidden="true" />
+            </span>
             <span className="profile-text">
               <strong>{user.name}</strong>
               <small>{user.email}</small>

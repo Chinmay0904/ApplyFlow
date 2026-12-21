@@ -193,3 +193,81 @@ export const DevicesIcon = (props) => (
     <rect x="17" y="8" width="5" height="12" rx="1.5" />
   </Icon>
 );
+
+export const RefreshIcon = (props) => (
+  <Icon {...props}>
+    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+    <path d="M21 3v6h-6" />
+  </Icon>
+);
+
+export const FolderIcon = (props) => (
+  <Icon {...props}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    <path d="M3 11h18" />
+  </Icon>
+);
+
+export const MailIcon = (props) => (
+  <Icon {...props}>
+    <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
+    <path d="M3.5 7l8.5 6 8.5-6" />
+  </Icon>
+);
+
+export const LockIcon = (props) => (
+  <Icon {...props}>
+    <rect x="4" y="10.5" width="16" height="10.5" rx="2.5" />
+    <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+    <path d="M12 14.5v2.5" />
+  </Icon>
+);
+
+export const EyeOffIcon = (props) => (
+  <Icon {...props}>
+    <path d="M3 3l18 18" />
+    <path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a17.5 17.5 0 0 1-3.2 4.2" />
+    <path d="M6.5 6.7A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.3-1" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+  </Icon>
+);
+
+export const ArrowRightIcon = (props) => (
+  <Icon {...props}>
+    <path d="M5 12h14M13 5l7 7-7 7" />
+  </Icon>
+);
+
+export const CheckIcon = (props) => (
+  <Icon strokeWidth={3} {...props}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Icon>
+);
+
+export const GoogleIcon = ({ size = 18, ...props }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    {...props}
+  >
+    <path
+      fill="#4285F4"
+      d="M21.6 12.23c0-.68-.06-1.33-.17-1.96H12v3.71h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.89-1.74 2.98-4.3 2.98-7.28z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 22c2.7 0 4.96-.9 6.62-2.43l-3.24-2.51c-.9.6-2.05.96-3.38.96-2.6 0-4.8-1.76-5.59-4.12H3.06v2.59A10 10 0 0 0 12 22z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M6.41 13.9a6 6 0 0 1 0-3.8V7.51H3.06a10 10 0 0 0 0 8.98l3.35-2.59z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 5.98c1.47 0 2.79.5 3.83 1.5l2.87-2.87C16.95 2.99 14.7 2 12 2a10 10 0 0 0-8.94 5.51l3.35 2.59C7.2 7.74 9.4 5.98 12 5.98z"
+    />
+  </svg>
+);

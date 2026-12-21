@@ -16,12 +16,12 @@ export const APPLICATION_STATUSES = [
 export const TERMINAL_STATUSES = ['Rejected', 'Withdrawn'];
 
 export const STATUS_COLORS = {
-  Wishlist: '#94a3b8',
-  Applied: '#2563eb',
-  Assessment: '#d97706',
-  Interview: '#7c3aed',
-  Offer: '#059669',
-  Rejected: '#dc2626',
+  Wishlist: '#a855f7',
+  Applied: '#3b82f6',
+  Assessment: '#f59e0b',
+  Interview: '#d946ef',
+  Offer: '#10b981',
+  Rejected: '#f43f5e',
   Withdrawn: '#64748b',
 };
 

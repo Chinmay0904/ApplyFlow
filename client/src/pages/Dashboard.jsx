@@ -19,6 +19,7 @@ import {
   ClockIcon,
   InboxIcon,
   MinusCircleIcon,
+  RefreshIcon,
   XIcon,
 } from '../components/common/Icons.jsx';
 import { getInitials } from '../components/layout/Topbar.jsx';
@@ -60,16 +61,76 @@ export default function Dashboard() {
   const counts = Object.fromEntries(summary.byStatus.map((entry) => [entry.status, entry.count]));
   const firstName = user?.name?.split(' ')[0] || 'there';
 
+  // Applications dated in the last 7 UTC days, from the real activity series.
+  const now = new Date();
+  const weekStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6)
+  )
+    .toISOString()
+    .slice(0, 10);
+  const newThisWeek = summary.activity.reduce(
+    (sum, entry) => (entry.date >= weekStart ? sum + entry.count : sum),
+    0
+  );
+
   // Every status gets a card, so the status cards always add up to the total.
   const cards = [
-    { label: 'Total Applications', value: summary.total, tone: 'blue', icon: <BriefcaseIcon size={18} /> },
-    { label: 'Wishlist', value: counts.Wishlist || 0, tone: 'slate', icon: <BookmarkIcon size={18} /> },
-    { label: 'Applied', value: counts.Applied || 0, tone: 'blue', icon: <InboxIcon size={18} /> },
-    { label: 'Assessments', value: counts.Assessment || 0, tone: 'amber', icon: <ClockIcon size={18} /> },
-    { label: 'Interviews', value: counts.Interview || 0, tone: 'violet', icon: <CalendarIcon size={18} /> },
-    { label: 'Offers', value: counts.Offer || 0, tone: 'green', icon: <CheckCircleIcon size={18} /> },
-    { label: 'Rejected', value: counts.Rejected || 0, tone: 'red', icon: <XIcon size={18} /> },
-    { label: 'Withdrawn', value: counts.Withdrawn || 0, tone: 'slate', icon: <MinusCircleIcon size={18} /> },
+    {
+      label: 'Total Applications',
+      value: summary.total,
+      tone: 'blue',
+      icon: <BriefcaseIcon size={19} />,
+      hint: `+${newThisWeek} new this week`,
+    },
+    {
+      label: 'Wishlist',
+      value: counts.Wishlist || 0,
+      tone: 'purple',
+      icon: <BookmarkIcon size={19} />,
+      badge: 'Ready',
+    },
+    {
+      label: 'Applied',
+      value: counts.Applied || 0,
+      tone: 'indigo',
+      icon: <InboxIcon size={19} />,
+      badge: 'In progress',
+    },
+    {
+      label: 'Assessments',
+      value: counts.Assessment || 0,
+      tone: 'amber',
+      icon: <ClockIcon size={19} />,
+      badge: 'Action needed',
+    },
+    {
+      label: 'Interviews',
+      value: counts.Interview || 0,
+      tone: 'fuchsia',
+      icon: <CalendarIcon size={19} />,
+      badge: 'Upcoming',
+    },
+    {
+      label: 'Offers',
+      value: counts.Offer || 0,
+      tone: 'emerald',
+      icon: <CheckCircleIcon size={19} />,
+      badge: 'Goal',
+    },
+    {
+      label: 'Rejected',
+      value: counts.Rejected || 0,
+      tone: 'rose',
+      icon: <XIcon size={19} />,
+      badge: 'Reviewed',
+    },
+    {
+      label: 'Withdrawn',
+      value: counts.Withdrawn || 0,
+      tone: 'slate',
+      icon: <MinusCircleIcon size={19} />,
+      badge: 'Archived',
+    },
   ];
 
   return (
@@ -77,9 +138,21 @@ export default function Dashboard() {
       <div className="page-heading">
         <div>
           <h2>Welcome back, {firstName}</h2>
-          <p>Here is your application pipeline at a glance.</p>
+          <div className="heading-sub-row">
+            <p>Here is your application pipeline at a glance.</p>
+            <span className="sync-pill">
+              <span className="sync-dot" aria-hidden="true" />
+              Live sync active
+            </span>
+          </div>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+        <button
+          type="button"
+          className="btn btn-refresh btn-sm"
+          onClick={load}
+          disabled={loading}
+        >
+          <RefreshIcon size={15} />
           {loading ? 'Refreshing...' : 'Refresh'}
         </button>
       </div>
@@ -95,15 +168,20 @@ export default function Dashboard() {
       <section className="charts-grid">
         <div className="card">
           <div className="card-header">
-            <h3>Application status</h3>
-            <span className="card-sub">All {summary.total} applications</span>
+            <div>
+              <h3>Application status</h3>
+              <span className="card-sub">Distribution across your pipeline</span>
+            </div>
+            <span className="pill-count">All {summary.total} applications</span>
           </div>
           <StatusChart data={summary.byStatus} />
         </div>
         <div className="card">
           <div className="card-header">
-            <h3>Application activity</h3>
-            <span className="card-sub">By application date</span>
+            <div>
+              <h3>Application activity</h3>
+              <span className="card-sub">By application date</span>
+            </div>
           </div>
           <ActivityChart data={summary.activity} />
         </div>

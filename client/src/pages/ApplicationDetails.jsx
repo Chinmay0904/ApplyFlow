@@ -20,6 +20,7 @@ import {
   getFollowUpState,
 } from '../utils/dateUtils.js';
 import { saveBlob } from '../utils/download.js';
+import { getInitials } from '../components/layout/Topbar.jsx';
 
 function DetailItem({ label, children }) {
   return (
@@ -140,12 +141,17 @@ export default function ApplicationDetails() {
 
       <section className="card detail-header">
         <div className="detail-title">
-          <div>
-            <div className="detail-title-row">
-              <h2>{application.companyName}</h2>
-              <StatusBadge status={application.status} />
+          <div className="detail-title-main">
+            <span className="avatar avatar-lg" aria-hidden="true">
+              {getInitials(application.companyName)}
+            </span>
+            <div>
+              <div className="detail-title-row">
+                <h2>{application.companyName}</h2>
+                <StatusBadge status={application.status} />
+              </div>
+              <p className="detail-role">{application.jobRole}</p>
             </div>
-            <p className="detail-role">{application.jobRole}</p>
           </div>
           <div className="detail-actions">
             {application.followUpDate && (

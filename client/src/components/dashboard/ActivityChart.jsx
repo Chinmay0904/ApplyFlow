@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import {
   Area,
   AreaChart,
@@ -7,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { InboxIcon } from '../common/Icons.jsx';
+import { InboxIcon, PlusIcon } from '../common/Icons.jsx';
 import { formatDate, formatShortDate } from '../../utils/dateUtils.js';
 
 export default function ActivityChart({ data }) {
@@ -18,9 +19,15 @@ export default function ActivityChart({ data }) {
 
   if (!data || data.length === 0) {
     return (
-      <div className="chart-empty">
-        <InboxIcon size={22} />
+      <div className="chart-empty chart-empty-activity">
+        <span className="chart-empty-icon" aria-hidden="true">
+          <InboxIcon size={28} />
+        </span>
         <p>No application activity yet. Add an application to see your timeline.</p>
+        <Link to="/applications/new" className="btn btn-outline-indigo btn-sm chart-empty-cta">
+          <PlusIcon size={15} />
+          Add First Application
+        </Link>
       </div>
     );
   }
@@ -31,8 +38,8 @@ export default function ActivityChart({ data }) {
         <AreaChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
           <defs>
             <linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#2563eb" stopOpacity={0.25} />
-              <stop offset="100%" stopColor="#2563eb" stopOpacity={0.02} />
+              <stop offset="0%" stopColor="#5b5fef" stopOpacity={0.28} />
+              <stop offset="100%" stopColor="#7c5cfc" stopOpacity={0.02} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
@@ -58,10 +65,10 @@ export default function ActivityChart({ data }) {
           <Area
             type="monotone"
             dataKey="count"
-            stroke="#2563eb"
+            stroke="#5b5fef"
             strokeWidth={2}
             fill="url(#activityFill)"
-            dot={{ r: 3, fill: '#2563eb', strokeWidth: 0 }}
+            dot={{ r: 3, fill: '#5b5fef', strokeWidth: 0 }}
             activeDot={{ r: 5 }}
             isAnimationActive={!reduceMotion}
           />

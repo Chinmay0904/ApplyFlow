@@ -82,7 +82,9 @@ solves this by providing one centralized platform to manage the entire job appli
 - Secure cookie flags in production (`HttpOnly`, `Secure`, `SameSite=Lax`).
 
 **UX**
-- Modern light SaaS design: white background, light gray surfaces, navy text, blue accent.
+- Modern light SaaS design: soft blue-tinted background, white glass cards, gradient blue-violet
+  accents, rounded status badges and a clear visual hierarchy. Light theme only (no dark mode).
+- Inter font with a system-font fallback.
 - Responsive layout for desktop, tablet and mobile.
 - Loading, error, empty and success states on every important screen.
 
@@ -217,12 +219,13 @@ Full request/response documentation: [docs/API_DOCUMENTATION.md](docs/API_DOCUME
 ## 8. Screenshots
 
 Screenshots were captured from the running application, using example applications that were
-created through the UI and the real API during testing. No mock screenshots.
+created through the real API for the screenshot run in a temporary database. That database was
+deleted afterwards. No mock screenshots.
 
 The project ships with **no seed data and no demo accounts**. The database starts empty. After
 you register and log in, the application list, follow-ups, dashboard cards and charts show only
-the applications that you add yourself. The screenshots were taken before the follow-up time,
-calendar file and CSV features were added, so they do not show those new buttons yet.
+the applications that you add yourself. The current screenshots show the light visual theme,
+including the follow-up time, the calendar button and the CSV buttons.
 
 | Login | Register |
 |---|---|
@@ -419,6 +422,8 @@ Update this table and the Code0 report with the real outputs after each activity
   multi-user isolation are covered by unit and API tests instead.
 - The MongoDB Atlas connection string path is supported by configuration and Mongoose, but all
   executed tests used a local MongoDB instance.
+- The Inter font is loaded from Google Fonts. Without internet access the app falls back to the
+  system font (Segoe UI, system-ui or Arial depending on the device).
 
 ## 15. Future Improvements
 

@@ -1,24 +1,50 @@
 import { Outlet } from 'react-router-dom';
+import { CheckIcon } from '../common/Icons.jsx';
+
+const FEATURES = [
+  { text: 'One pipeline for every job and internship', tone: 'indigo' },
+  { text: 'Status tracking from wishlist to offer', tone: 'teal' },
+  { text: 'Follow-up reminders for interviews and assessments', tone: 'amber' },
+  { text: 'Live dashboard with real progress insights', tone: 'emerald' },
+];
 
 export default function AuthLayout() {
   return (
     <div className="auth-page">
       <div className="auth-shell">
         <section className="auth-brand">
+          <span className="auth-blob auth-blob-a" aria-hidden="true" />
+          <span className="auth-blob auth-blob-b" aria-hidden="true" />
+          <div className="auth-floats" aria-hidden="true">
+            <span className="auth-float auth-float-a">
+              <i />
+              Interview
+            </span>
+            <span className="auth-float auth-float-b">
+              <i />
+              Offer
+            </span>
+          </div>
+
           <div className="auth-logo">
             <span className="logo-mark">A</span>
             <span>ApplyFlow</span>
           </div>
+          <span className="auth-eyebrow">Application tracker</span>
           <h1>Track every application. Never miss a follow-up.</h1>
           <p>
             ApplyFlow keeps your internships, interviews, assessments and deadlines in one clean
             workspace so you always know the next step.
           </p>
           <ul className="auth-points">
-            <li>One pipeline for every job and internship</li>
-            <li>Status tracking from wishlist to offer</li>
-            <li>Follow-up reminders for interviews and assessments</li>
-            <li>Live dashboard with real progress insights</li>
+            {FEATURES.map((feature) => (
+              <li key={feature.text}>
+                <span className={`auth-check auth-check-${feature.tone}`} aria-hidden="true">
+                  <CheckIcon size={13} />
+                </span>
+                <span className="auth-point-text">{feature.text}</span>
+              </li>
+            ))}
           </ul>
         </section>
         <section className="auth-card">

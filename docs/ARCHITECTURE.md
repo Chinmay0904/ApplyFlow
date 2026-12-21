@@ -156,8 +156,11 @@ updating or deleting applications on other pages). There is no cache and no hard
   loading state → error state with retry → empty state → real content, plus success notices.
 - `utils/validation.js` contains pure validation functions shared by components and tests.
 - `utils/download.js` turns a Blob (CSV or `.ics` response) into a browser download.
-- Charts use Recharts and respect `prefers-reduced-motion` (animations disabled for users who
-  request reduced motion).
+- Charts use Recharts and respect `prefers-reduced-motion` (animations are disabled for users
+  who request reduced motion).
+- Visual design is a single light theme in `styles/global.css` (CSS custom properties, gradients,
+  soft shadows, `color-scheme: light`). There is no dark theme. The Inter font is loaded in
+  `index.html` from Google Fonts with a system-font fallback.
 
 ## 10. Error handling and API contract
 

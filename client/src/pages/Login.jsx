@@ -2,6 +2,14 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Notice from '../components/common/Notice.jsx';
+import {
+  ArrowRightIcon,
+  EyeIcon,
+  EyeOffIcon,
+  GoogleIcon,
+  LockIcon,
+  MailIcon,
+} from '../components/common/Icons.jsx';
 import { validateLoginForm } from '../utils/validation.js';
 
 export default function Login() {
@@ -11,6 +19,8 @@ export default function Login() {
   const [values, setValues] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
+  const [info, setInfo] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const handleChange = (event) => {
@@ -24,9 +34,16 @@ export default function Login() {
     });
   };
 
+  const handleForgot = () => {
+    setInfo(
+      'Password reset is not available in this app yet. Ask the project owner to reset your password.'
+    );
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setServerError('');
+    setInfo('');
     const validationErrors = validateLoginForm(values);
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
@@ -49,21 +66,29 @@ export default function Login() {
       <p className="auth-subtitle">Log in to continue tracking your applications.</p>
 
       {serverError && <Notice type="error">{serverError}</Notice>}
+      {info && (
+        <Notice type="info" onClose={() => setInfo('')}>
+          {info}
+        </Notice>
+      )}
 
       <form onSubmit={handleSubmit} noValidate>
         <div className="form-field">
           <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={values.email}
-            onChange={handleChange}
-            className={errors.email ? 'has-error' : ''}
-            aria-invalid={Boolean(errors.email)}
-          />
+          <div className="input-icon">
+            <MailIcon size={17} />
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={values.email}
+              onChange={handleChange}
+              className={errors.email ? 'has-error' : ''}
+              aria-invalid={Boolean(errors.email)}
+            />
+          </div>
           {errors.email && (
             <p className="field-error" role="alert">
               {errors.email}
@@ -72,18 +97,35 @@ export default function Login() {
         </div>
 
         <div className="form-field">
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            placeholder="Enter your password"
-            value={values.password}
-            onChange={handleChange}
-            className={errors.password ? 'has-error' : ''}
-            aria-invalid={Boolean(errors.password)}
-          />
+          <div className="label-row">
+            <label htmlFor="password">Password</label>
+            <button type="button" className="auth-forgot" onClick={handleForgot}>
+              Forgot password?
+            </button>
+          </div>
+          <div className="input-icon input-icon-password">
+            <LockIcon size={17} />
+            <input
+              id="password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              value={values.password}
+              onChange={handleChange}
+              className={errors.password ? 'has-error' : ''}
+              aria-invalid={Boolean(errors.password)}
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword((current) => !current)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+            >
+              {showPassword ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
+            </button>
+          </div>
           {errors.password && (
             <p className="field-error" role="alert">
               {errors.password}
@@ -91,14 +133,39 @@ export default function Login() {
           )}
         </div>
 
-        <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
-          {submitting ? 'Logging in...' : 'Log in'}
+        <button
+          type="submit"
+          className="btn btn-primary btn-block auth-submit"
+          disabled={submitting}
+        >
+          {submitting ? (
+            'Logging in...'
+          ) : (
+            <>
+              <LockIcon size={16} />
+              <span>Log in</span>
+              <ArrowRightIcon size={16} className="btn-arrow" />
+            </>
+          )}
         </button>
       </form>
 
       <p className="auth-switch">
         New to ApplyFlow? <Link to="/register">Create an account</Link>
       </p>
+
+      <div className="auth-divider" role="separator" aria-label="Other sign-in options">
+        <span>Or continue with</span>
+      </div>
+      <button
+        type="button"
+        className="btn btn-google btn-block"
+        disabled
+        title="Google sign-in is not configured yet"
+      >
+        <GoogleIcon size={17} />
+        Sign in with Google
+      </button>
     </div>
   );
 }

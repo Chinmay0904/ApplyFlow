@@ -239,7 +239,48 @@ One integration issue was found while building the E2E test: a row-number expect
 itself was wrong (the first data row is spreadsheet row 2, so the bad second row is row 3). The
 test was corrected; no application code was changed for it.
 
-## 6. Not covered / limitations of this testing
+## 6. Visual redesign (light theme only)
+
+The interface was restyled after delivery with a vibrant light theme. There is no dark theme. The
+changes are CSS, markup and small client helpers only (no API, schema or route change):
+
+- Soft blue-violet gradient page background, frosted white cards, indigo-to-violet buttons and
+  rounded status badges. Status colours match everywhere: Wishlist purple, Applied blue,
+  Assessment amber, Interview fuchsia, Offer emerald, Rejected rose, Withdrawn slate.
+- Sidebar: gradient logo, "Workspace" section label and an active item shown as a gradient pill
+  with a white dot. The topbar has a glass effect and the profile pill shows an online dot.
+- Dashboard: eight metric cards with coloured icon tiles, a label badge and a hint line; the Total
+  card shows the count of new applications in the last 7 days. The status chart has coloured dots
+  above the labels and both charts have empty states (the activity empty state links to the add
+  form).
+- Pages share the same theme: gradient accent bar on headings, soft grouped form sections,
+  coloured summary pills on Follow-ups, tiled fields on Application details, gradient 404 number.
+- Auth pages: split layout with a pastel brand panel (eyebrow pill, floating Interview and Offer
+  chips, four feature cards with coloured check icons) and a white form panel. Login has icon
+  inputs, a show/hide password toggle, an inline note for "Forgot password?" and a disabled
+  "Sign in with Google" placeholder button. Register keeps its original form fields.
+- Inter font is loaded from Google Fonts with a system-font fallback. `color-scheme: light` keeps
+  date, time and scrollbar controls light. `prefers-reduced-motion` turns off hover movement and
+  chart animation.
+
+**How it was checked**
+
+- Opened the pages in headless Google Chrome (Playwright, 1440 x 900) against a temporary database
+  `applyflow_visual` with example applications created through the real API. That database was
+  deleted after the run.
+- Reviewed screenshots of login, register, dashboard (empty and with data), applications, add form,
+  details and follow-ups. The only console messages were the expected `401` from `/api/auth/me` on
+  the guest login and register pages; there were no page errors.
+- Password toggle was checked in the browser (`type` changes to `text`, label changes to "Hide
+  password").
+- Mobile 390 x 844 check: `document.documentElement.scrollWidth` was 390 on `/login` and
+  `/dashboard`, so there is no horizontal overflow.
+- After the review cleanup: ESLint exit 0, frontend tests 34 passed, production build exit 0
+  (entry 244.91 kB / 82.51 kB gzip, CSS 44.43 kB / 8.89 kB gzip).
+- All seven screenshots in `docs/screenshots/` were retaken from the redesigned app. The normal
+  development database was not changed.
+
+## 7. Not covered / limitations of this testing
 
 - The Playwright suite has one test for the main desktop workflow. Mobile layouts, error paths and
   multi-user isolation are covered by API and component tests, not by browser tests. The E2E test
