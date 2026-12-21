@@ -11,6 +11,8 @@ export function sanitizeUser(user) {
     id: String(user._id),
     name: user.name,
     email: user.email,
+    provider: user.provider || 'local',
+    avatarUrl: user.avatarUrl || '',
     createdAt: user.createdAt,
   };
 }
@@ -57,6 +59,10 @@ export async function loginUser({ email, password }) {
 
   if (!user) {
     throw new AppError(401, 'Invalid email or password');
+  }
+
+  if (!user.password) {
+    throw new AppError(401, 'This account uses Google sign-in. Use "Sign in with Google" instead.');
   }
 
   const isMatch = await bcrypt.compare(password, user.password);

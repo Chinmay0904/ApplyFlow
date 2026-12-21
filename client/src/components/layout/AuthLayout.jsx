@@ -1,11 +1,33 @@
 import { Outlet } from 'react-router-dom';
-import { CheckIcon } from '../common/Icons.jsx';
+import {
+  BriefcaseIcon,
+  CalendarIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  DashboardIcon,
+} from '../common/Icons.jsx';
 
 const FEATURES = [
-  { text: 'One pipeline for every job and internship', tone: 'indigo' },
-  { text: 'Status tracking from wishlist to offer', tone: 'teal' },
-  { text: 'Follow-up reminders for interviews and assessments', tone: 'amber' },
-  { text: 'Live dashboard with real progress insights', tone: 'emerald' },
+  {
+    text: 'One pipeline for every job and internship',
+    tone: 'indigo',
+    Icon: BriefcaseIcon,
+  },
+  {
+    text: 'Status tracking from wishlist to offer',
+    tone: 'teal',
+    Icon: CheckCircleIcon,
+  },
+  {
+    text: 'Follow-up reminders for interviews and assessments',
+    tone: 'amber',
+    Icon: CalendarIcon,
+  },
+  {
+    text: 'Live dashboard with real progress insights',
+    tone: 'emerald',
+    Icon: DashboardIcon,
+  },
 ];
 
 export default function AuthLayout() {
@@ -43,6 +65,12 @@ export default function AuthLayout() {
                   <CheckIcon size={13} />
                 </span>
                 <span className="auth-point-text">{feature.text}</span>
+                <span
+                  className={`auth-point-icon auth-point-icon-${feature.tone}`}
+                  aria-hidden="true"
+                >
+                  <feature.Icon size={15} />
+                </span>
               </li>
             ))}
           </ul>

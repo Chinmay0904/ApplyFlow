@@ -13,6 +13,9 @@ export const authApi = {
   logoutAll() {
     return axiosInstance.post('/auth/logout-all').then((response) => response.data);
   },
+  forgotPassword(payload) {
+    return axiosInstance.post('/auth/forgot-password', payload).then((response) => response.data);
+  },
   me() {
     return axiosInstance.get('/auth/me').then((response) => response.data);
   },

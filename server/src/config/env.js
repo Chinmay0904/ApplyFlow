@@ -26,6 +26,13 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('7d'),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173,http://127.0.0.1:5173'),
   COOKIE_NAME: z.string().default('token'),
+  // Google OAuth 2.0. Leave empty to disable Google sign-in (the button then shows a clear note).
+  GOOGLE_CLIENT_ID: z.string().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().default(''),
+  GOOGLE_CALLBACK_URL: z
+    .string()
+    .url('GOOGLE_CALLBACK_URL must be a full URL')
+    .default('http://localhost:5000/api/auth/google/callback'),
 });
 
 const parsed = envSchema.safeParse(process.env);

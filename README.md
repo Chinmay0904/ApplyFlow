@@ -204,6 +204,9 @@ Base URL: `/api`. All responses use `{ "success": boolean, "message": string, "d
 | POST | `/api/auth/logout` | No | Clear JWT cookie |
 | POST | `/api/auth/logout-all` | Yes | Revoke all existing tokens (sign out everywhere) and clear the cookie |
 | GET | `/api/auth/me` | Yes | Current user |
+| POST | `/api/auth/forgot-password` | No | Validate a password reset request (no mailer is configured yet) |
+| GET | `/api/auth/google` | No | Start Google OAuth 2.0 sign-in (redirects to Google) |
+| GET | `/api/auth/google/callback` | No | Google OAuth callback; sets the JWT cookie and redirects to the app |
 | GET | `/api/applications` | Yes | List with search, filters, sort, pagination |
 | POST | `/api/applications` | Yes | Create application |
 | GET | `/api/applications/:id` | Yes | Get one application (owner only) |
@@ -292,6 +295,9 @@ Edit `server/.env` and fill in the values (see the next section).
 | `CLIENT_ORIGIN` | No | `http://localhost:5173,http://127.0.0.1:5173` | Comma separated CORS allow-list for dev |
 | `JWT_EXPIRES_IN` | No (default `7d`) | `7d` | Token lifetime |
 | `COOKIE_NAME` | No (default `token`) | `token` | Name of the auth cookie |
+| `GOOGLE_CLIENT_ID` | No (Google sign-in off when empty) | `1234.apps.googleusercontent.com` | OAuth 2.0 Web client ID from Google Cloud Console |
+| `GOOGLE_CLIENT_SECRET` | No (Google sign-in off when empty) | `GOCSPX-...` | OAuth 2.0 Web client secret |
+| `GOOGLE_CALLBACK_URL` | No (default `http://localhost:5000/api/auth/google/callback`) | `http://localhost:5000/api/auth/google/callback` | Must match the Authorized redirect URI in Google Cloud Console exactly |
 | `MONGODB_URI_TEST` | No | `mongodb://127.0.0.1:27017/applyflow_test` | Separate test database used by the test suite |
 
 Environment variables are validated at startup with Zod (`server/src/config/env.js`). Missing or
@@ -305,6 +311,38 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 The frontend needs no configuration for local development (Vite proxies `/api` to port 5000).
 An optional `client/.env` can set `VITE_API_URL` if the API is hosted on another origin.
+
+**Google Sign-In setup (optional)**
+
+Google sign-in works on both `/login` and `/register` when these values are set. Without them
+the button redirects back with a clear "not set up" message.
+
+1. Open <https://console.cloud.google.com/> and create or select a project.
+2. Go to **APIs & Services → OAuth consent screen**, choose **External**, fill the app name and
+   support email, and add your Google account under **Test users** while the app is in testing.
+3. Go to **APIs & Services → Credentials → Create credentials → OAuth client ID**, choose
+   **Web application**.
+4. Add **Authorized JavaScript origins**: `http://localhost:5173` and `http://127.0.0.1:5173`.
+5. Add **Authorized redirect URI**: `http://localhost:5000/api/auth/google/callback`.
+6. Put the client ID and secret into `server/.env`:
+
+   ```env
+   GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=your-client-secret
+   GOOGLE_CALLBACK_URL=http://localhost:5000/api/auth/google/callback
+   ```
+
+7. Restart the API server. For production, add the HTTPS domain origin and a redirect URI such as
+   `https://your-domain.com/api/auth/google/callback`, and set `CLIENT_ORIGIN` to your public
+   frontend URL (its first entry is used for the redirect back to the app).
+
+How accounts are handled: a first Google login creates an account with `provider: "google"` and
+no local password (name, verified email and profile picture come from Google). A returning Google
+user logs straight in, and an empty avatar is filled from Google. If an email/password account
+already uses the same **verified** email, Google is linked to it (`provider: "both"`) and the
+password still works. Unverified Google emails and a second Google account for an already linked
+email are rejected. Existing users need no manual migration; their records default to
+`provider: "local"`.
 
 ## 11. Run Instructions
 

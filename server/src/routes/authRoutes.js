@@ -1,9 +1,22 @@
 import { Router } from 'express';
-import { getMe, login, logout, logoutAll, register } from '../controllers/authController.js';
+import {
+  forgotPassword,
+  getMe,
+  googleCallback,
+  googleStart,
+  login,
+  logout,
+  logoutAll,
+  register,
+} from '../controllers/authController.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { authLimiter } from '../middleware/rateLimiter.js';
 import { validate } from '../middleware/validate.js';
-import { loginSchema, registerSchema } from '../validators/authValidators.js';
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+} from '../validators/authValidators.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 const router = Router();
@@ -13,5 +26,8 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(login));
 router.post('/logout', asyncHandler(logout));
 router.post('/logout-all', authMiddleware, asyncHandler(logoutAll));
 router.get('/me', authMiddleware, asyncHandler(getMe));
+router.post('/forgot-password', authLimiter, validate(forgotPasswordSchema), asyncHandler(forgotPassword));
+router.get('/google', asyncHandler(googleStart));
+router.get('/google/callback', asyncHandler(googleCallback));
 
 export default router;

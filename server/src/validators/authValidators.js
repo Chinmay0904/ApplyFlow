@@ -24,6 +24,15 @@ export const registerSchema = z
     path: ['confirmPassword'],
   });
 
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string({ required_error: 'Email is required' })
+    .trim()
+    .toLowerCase()
+    .min(1, 'Email is required')
+    .email('Please provide a valid email address'),
+});
+
 export const loginSchema = z.object({
   email: z
     .string({ required_error: 'Email is required' })

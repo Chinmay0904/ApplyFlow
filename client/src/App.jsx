@@ -9,6 +9,7 @@ import LoadingState from './components/common/LoadingState.jsx';
 // dashboard) are not part of the first download.
 const Login = lazy(() => import('./pages/Login.jsx'));
 const Register = lazy(() => import('./pages/Register.jsx'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Applications = lazy(() => import('./pages/Applications.jsx'));
 const AddApplication = lazy(() => import('./pages/AddApplication.jsx'));
@@ -32,6 +33,7 @@ export default function App() {
           <Route element={<AuthLayout />}>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
           </Route>
         </Route>
 

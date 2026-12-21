@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Notice from '../components/common/Notice.jsx';
 import {
@@ -11,17 +11,31 @@ import {
   MailIcon,
 } from '../components/common/Icons.jsx';
 import { validateLoginForm } from '../utils/validation.js';
+import { getOAuthErrorMessage } from '../utils/oauthErrors.js';
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [values, setValues] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
-  const [info, setInfo] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const oauthError = searchParams.get('oauthError');
+  const oauthMessage = getOAuthErrorMessage(oauthError);
+  const shownError = serverError || oauthMessage;
+
+  const dismissError = () => {
+    if (serverError) setServerError('');
+    if (oauthError) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('oauthError');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -34,16 +48,9 @@ export default function Login() {
     });
   };
 
-  const handleForgot = () => {
-    setInfo(
-      'Password reset is not available in this app yet. Ask the project owner to reset your password.'
-    );
-  };
-
   const handleSubmit = async (event) => {
     event.preventDefault();
     setServerError('');
-    setInfo('');
     const validationErrors = validateLoginForm(values);
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
@@ -65,10 +72,9 @@ export default function Login() {
       <h2>Welcome back</h2>
       <p className="auth-subtitle">Log in to continue tracking your applications.</p>
 
-      {serverError && <Notice type="error">{serverError}</Notice>}
-      {info && (
-        <Notice type="info" onClose={() => setInfo('')}>
-          {info}
+      {shownError && (
+        <Notice type="error" onClose={dismissError}>
+          {shownError}
         </Notice>
       )}
 
@@ -99,9 +105,9 @@ export default function Login() {
         <div className="form-field">
           <div className="label-row">
             <label htmlFor="password">Password</label>
-            <button type="button" className="auth-forgot" onClick={handleForgot}>
+            <Link to="/forgot-password" className="auth-forgot">
               Forgot password?
-            </button>
+            </Link>
           </div>
           <div className="input-icon input-icon-password">
             <LockIcon size={17} />
@@ -157,15 +163,10 @@ export default function Login() {
       <div className="auth-divider" role="separator" aria-label="Other sign-in options">
         <span>Or continue with</span>
       </div>
-      <button
-        type="button"
-        className="btn btn-google btn-block"
-        disabled
-        title="Google sign-in is not configured yet"
-      >
+      <a href="/api/auth/google?from=login" className="btn btn-google btn-block">
         <GoogleIcon size={17} />
         Sign in with Google
-      </button>
+      </a>
     </div>
   );
 }

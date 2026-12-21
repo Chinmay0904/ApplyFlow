@@ -19,9 +19,33 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, 'Password is required'],
+      // Google-only accounts have no local password.
+      required: [
+        function passwordRequired() {
+          return this.provider !== 'google';
+        },
+        'Password is required',
+      ],
       minlength: [8, 'Password must be at least 8 characters'],
       select: false,
+    },
+    // How the account signs in: local (email + password), google, or both.
+    provider: {
+      type: String,
+      enum: ['local', 'google', 'both'],
+      default: 'local',
+    },
+    // Google account id (the "sub" claim). Missing for local-only accounts.
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
+    avatarUrl: {
+      type: String,
+      trim: true,
+      maxlength: 2048,
+      default: '',
     },
     // Every JWT carries this number. Incrementing it ends all existing sessions
     // ("Sign out everywhere").

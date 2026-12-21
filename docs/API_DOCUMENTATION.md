@@ -147,6 +147,64 @@ Response `200`:
 
 Errors: `401` when not logged in or the token is invalid/expired.
 
+User object fields: `id`, `name`, `email`, `provider` (`local` | `google` | `both`), `avatarUrl`
+(string, empty when not set), `createdAt`.
+
+### `POST /api/auth/forgot-password`
+
+Rate limited (20 requests / 15 min per IP). No authentication.
+
+Request: `{ "email": "chinmay.demo@example.com" }`
+
+Response `200` (same generic message for every valid email, so the endpoint never reveals whether
+an account exists):
+
+```json
+{
+  "success": true,
+  "message": "If an account exists for this email, password reset instructions will be sent.",
+  "data": { "mailerConfigured": false }
+}
+```
+
+A mail service is not configured yet, so no email is sent and `mailerConfigured` is `false`. The
+`/forgot-password` page shows this as a clear note. Errors: `400` invalid email, `429` too many
+attempts.
+
+### `GET /api/auth/google`
+
+Starts Google OAuth 2.0 (Authorization Code flow). Optional query: `from=login` (default) or
+`from=register`, used to return to the same page on error.
+
+- When `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` or `GOOGLE_CALLBACK_URL` is missing, the server
+  redirects to `<client>/<from>?oauthError=google_not_configured`.
+- Otherwise it stores a random `state` value in an HTTP-only cookie (`oauth_state`, 10 minutes,
+  path `/api/auth/google`) and redirects to Google with scope `openid email profile`.
+
+### `GET /api/auth/google/callback`
+
+Google redirects here with `code` and `state` (or `error=access_denied` when the user cancels).
+The server checks the state cookie, exchanges the code for tokens, verifies the Google ID token
+(signature, audience and expiry) and then:
+
+- creates a new account when the Google email is new (`provider: "google"`, no local password,
+  `avatarUrl` from the Google picture),
+- logs in a returning Google user and fills an empty `avatarUrl`,
+- links Google to an existing email/password account with the same verified email
+  (`provider: "both"`); unverified Google emails and a Google account that differs from the
+  already linked one are rejected.
+
+On success it sets the normal HTTP-only JWT cookie and redirects to `<client>/dashboard`. On any
+failure it redirects to `<client>/<from>?oauthError=<code>`:
+
+| Code | Meaning |
+|---|---|
+| `google_cancelled` | User cancelled the Google consent screen |
+| `google_not_configured` | Google env variables are missing on the server |
+| `google_state` | Missing or mismatched state (expired login attempt) |
+| `google_email_conflict` | Email is already linked to a different Google account |
+| `google_failed` | Token exchange or verification failed |
+
 ---
 
 ## Applications

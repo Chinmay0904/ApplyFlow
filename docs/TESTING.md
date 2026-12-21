@@ -255,10 +255,19 @@ changes are CSS, markup and small client helpers only (no API, schema or route c
   form).
 - Pages share the same theme: gradient accent bar on headings, soft grouped form sections,
   coloured summary pills on Follow-ups, tiled fields on Application details, gradient 404 number.
-- Auth pages: split layout with a pastel brand panel (eyebrow pill, floating Interview and Offer
-  chips, four feature cards with coloured check icons) and a white form panel. Login has icon
-  inputs, a show/hide password toggle, an inline note for "Forgot password?" and a disabled
-  "Sign in with Google" placeholder button. Register keeps its original form fields.
+- Auth pages: edge-to-edge full-screen split layout. The left pastel brand panel fills the
+  viewport height with the eyebrow pill, floating Interview and Offer chips and four feature cards
+  (coloured check icon plus a tinted icon pill). The right white panel centres the form. Login
+  and Register both have icon inputs, show/hide password toggles and a working "Sign in with
+  Google" button (OAuth 2.0). Register also has a live password strength meter and confirm
+  match feedback. "Forgot password?" opens `/forgot-password`, backed by
+  `POST /api/auth/forgot-password`. On narrow screens the form comes first and the brand panel
+  stacks below it.
+- Server: Google OAuth 2.0 (authorization code flow with a state cookie and ID token
+  verification via `google-auth-library`), `provider` / `googleId` / `avatarUrl` on users, safe
+  linking for verified emails, and the password reset request endpoint. Nine new server tests
+  cover missing configuration, new and returning Google users, linking, rejected unverified
+  emails and the reset request endpoint (server total: 64 passed).
 - Inter font is loaded from Google Fonts with a system-font fallback. `color-scheme: light` keeps
   date, time and scrollbar controls light. `prefers-reduced-motion` turns off hover movement and
   chart animation.
