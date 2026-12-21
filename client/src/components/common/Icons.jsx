@@ -239,6 +239,12 @@ export const UserIcon = (props) => (
   </Icon>
 );
 
+export const ChevronDownIcon = (props) => (
+  <Icon {...props}>
+    <path d="M6 9l6 6 6-6" />
+  </Icon>
+);
+
 export const ArrowRightIcon = (props) => (
   <Icon {...props}>
     <path d="M5 12h14M13 5l7 7-7 7" />

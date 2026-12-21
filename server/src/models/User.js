@@ -47,6 +47,24 @@ const userSchema = new mongoose.Schema(
       maxlength: 2048,
       default: '',
     },
+    // Colour preset for the initials avatar when there is no profile photo.
+    avatarColor: {
+      type: String,
+      enum: ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky'],
+      default: 'indigo',
+    },
+    currency: {
+      type: String,
+      enum: ['INR', 'USD'],
+      default: 'INR',
+    },
+    // IANA timezone name (for example "Asia/Kolkata"). Empty means "use the browser timezone".
+    timezone: {
+      type: String,
+      trim: true,
+      maxlength: 64,
+      default: '',
+    },
     // Every JWT carries this number. Incrementing it ends all existing sessions
     // ("Sign out everywhere").
     tokenVersion: {

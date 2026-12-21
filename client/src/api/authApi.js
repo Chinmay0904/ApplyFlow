@@ -16,6 +16,15 @@ export const authApi = {
   forgotPassword(payload) {
     return axiosInstance.post('/auth/forgot-password', payload).then((response) => response.data);
   },
+  updateProfile(payload) {
+    return axiosInstance.patch('/auth/profile', payload).then((response) => response.data);
+  },
+  changePassword(payload) {
+    return axiosInstance.post('/auth/change-password', payload).then((response) => response.data);
+  },
+  deleteAccount() {
+    return axiosInstance.delete('/auth/account').then((response) => response.data);
+  },
   me() {
     return axiosInstance.get('/auth/me').then((response) => response.data);
   },

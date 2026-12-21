@@ -149,12 +149,15 @@ test('register, add, edit, follow-up, calendar, CSV and delete', async ({ page, 
   await expect(page.getByText('Application deleted successfully')).toBeVisible();
   await expect(page.getByText('No applications yet')).toBeVisible();
 
-  // 10. Sign out everywhere ends the session, including the saved cookie.
+  // 10. Sign out everywhere (profile security section) ends the session, including the saved cookie.
   const cookies = await page.context().cookies();
   const tokenCookie = cookies.find((cookie) => cookie.name === 'token');
   expect(tokenCookie).toBeTruthy();
 
+  await page.goto('/profile');
   await page.getByRole('button', { name: 'Sign out everywhere' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign out everywhere' }).click();
   await expect(page).toHaveURL(/\/login$/);
 
   const api = await playwright.request.newContext();

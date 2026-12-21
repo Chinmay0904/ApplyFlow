@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import Application from '../models/Application.js';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 
@@ -13,6 +14,9 @@ export function sanitizeUser(user) {
     email: user.email,
     provider: user.provider || 'local',
     avatarUrl: user.avatarUrl || '',
+    avatarColor: user.avatarColor || 'indigo',
+    currency: user.currency || 'INR',
+    timezone: user.timezone || '',
     createdAt: user.createdAt,
   };
 }
@@ -78,6 +82,69 @@ export async function getUserById(id) {
   if (!user) {
     throw new AppError(401, 'Account no longer exists. Please log in again.');
   }
+  return sanitizeUser(user);
+}
+
+export async function updateUserProfile(userId, payload) {
+  const updates = {};
+  if (payload.name !== undefined) updates.name = payload.name.trim();
+  if (payload.currency !== undefined) updates.currency = payload.currency;
+  if (payload.timezone !== undefined) updates.timezone = payload.timezone;
+  if (payload.avatarColor !== undefined) updates.avatarColor = payload.avatarColor;
+
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: updates },
+    { new: true, runValidators: true }
+  );
+  if (!user) {
+    throw new AppError(401, 'Account no longer exists. Please log in again.');
+  }
+  return sanitizeUser(user);
+}
+
+/**
+ * Change the password of a local account, or set a first password for a
+ * Google-only account. A new token version ends every old session; the
+ * controller issues a fresh cookie for the current device.
+ */
+export async function changePassword(userId, { currentPassword = '', newPassword }) {
+  const user = await User.findById(userId).select('+password');
+  if (!user) {
+    throw new AppError(401, 'Account no longer exists. Please log in again.');
+  }
+
+  const hasLocalPassword = Boolean(user.password);
+  if (hasLocalPassword) {
+    if (!currentPassword) {
+      throw new AppError(400, 'Current password is required', [
+        { field: 'currentPassword', message: 'Current password is required' },
+      ]);
+    }
+    const isMatch = await bcrypt.compare(currentPassword, user.password);
+    if (!isMatch) {
+      throw new AppError(400, 'Current password is incorrect', [
+        { field: 'currentPassword', message: 'Current password is incorrect' },
+      ]);
+    }
+  }
+
+  user.password = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  if (!hasLocalPassword) user.provider = 'both';
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  await user.save();
+
+  return { user: sanitizeUser(user), tokenVersion: user.tokenVersion };
+}
+
+/** Delete the account and every application that belongs to it. */
+export async function deleteAccount(userId) {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new AppError(401, 'Account no longer exists. Please log in again.');
+  }
+  await Application.deleteMany({ user: user._id });
+  await User.deleteOne({ _id: user._id });
   return sanitizeUser(user);
 }
 

@@ -16,6 +16,7 @@ const AddApplication = lazy(() => import('./pages/AddApplication.jsx'));
 const EditApplication = lazy(() => import('./pages/EditApplication.jsx'));
 const ApplicationDetails = lazy(() => import('./pages/ApplicationDetails.jsx'));
 const FollowUps = lazy(() => import('./pages/FollowUps.jsx'));
+const Profile = lazy(() => import('./pages/Profile.jsx'));
 const NotFound = lazy(() => import('./pages/NotFound.jsx'));
 
 export default function App() {
@@ -47,6 +48,7 @@ export default function App() {
             <Route path="/applications/:id" element={<ApplicationDetails />} />
             <Route path="/applications/:id/edit" element={<EditApplication />} />
             <Route path="/follow-ups" element={<FollowUps />} />
+            <Route path="/profile" element={<Profile />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Route>

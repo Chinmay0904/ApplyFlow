@@ -38,6 +38,23 @@ export function AuthProvider({ children }) {
     return response;
   }, []);
 
+  const updateProfile = useCallback(async (payload) => {
+    const response = await authApi.updateProfile(payload);
+    setUser(response.data.user);
+    return response;
+  }, []);
+
+  const changePassword = useCallback(async (payload) => {
+    const response = await authApi.changePassword(payload);
+    setUser(response.data.user);
+    return response;
+  }, []);
+
+  const deleteAccount = useCallback(async () => {
+    await authApi.deleteAccount();
+    setUser(null);
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
@@ -53,8 +70,28 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, initializing, login, register, logout, logoutAll }),
-    [user, initializing, login, register, logout, logoutAll]
+    () => ({
+      user,
+      initializing,
+      login,
+      register,
+      updateProfile,
+      changePassword,
+      deleteAccount,
+      logout,
+      logoutAll,
+    }),
+    [
+      user,
+      initializing,
+      login,
+      register,
+      updateProfile,
+      changePassword,
+      deleteAccount,
+      logout,
+      logoutAll,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

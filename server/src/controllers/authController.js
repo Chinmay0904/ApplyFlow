@@ -1,10 +1,13 @@
 import { isProduction, env } from '../config/env.js';
 import {
+  changePassword as changePasswordService,
+  deleteAccount as deleteAccountService,
   getUserById,
   loginUser,
   registerUser,
   revokeAllSessions,
   signToken,
+  updateUserProfile,
 } from '../services/authService.js';
 import {
   buildGoogleAuthUrl,
@@ -93,6 +96,36 @@ export async function logoutAll(req, res) {
   return res.status(200).json({
     success: true,
     message: 'Logged out from all devices successfully',
+    data: {},
+  });
+}
+
+export async function updateProfile(req, res) {
+  const user = await updateUserProfile(req.user._id, req.body);
+  return res.status(200).json({
+    success: true,
+    message: 'Profile updated successfully',
+    data: { user },
+  });
+}
+
+export async function changePassword(req, res) {
+  const { user, tokenVersion } = await changePasswordService(req.user._id, req.body);
+  // Old tokens are now invalid; give this device a fresh cookie so it stays logged in.
+  res.cookie(env.COOKIE_NAME, signToken(user.id, tokenVersion), cookieOptions());
+  return res.status(200).json({
+    success: true,
+    message: 'Password updated successfully',
+    data: { user },
+  });
+}
+
+export async function deleteAccount(req, res) {
+  await deleteAccountService(req.user._id);
+  clearAuthCookie(res);
+  return res.status(200).json({
+    success: true,
+    message: 'Account deleted successfully',
     data: {},
   });
 }

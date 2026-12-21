@@ -265,9 +265,15 @@ changes are CSS, markup and small client helpers only (no API, schema or route c
   stacks below it.
 - Server: Google OAuth 2.0 (authorization code flow with a state cookie and ID token
   verification via `google-auth-library`), `provider` / `googleId` / `avatarUrl` on users, safe
-  linking for verified emails, and the password reset request endpoint. Nine new server tests
-  cover missing configuration, new and returning Google users, linking, rejected unverified
-  emails and the reset request endpoint (server total: 64 passed).
+  linking for verified emails, and the password reset request endpoint. Server tests cover
+  missing configuration, new and returning Google users, linking, rejected unverified emails
+  and the reset request endpoint (server total: 71 passed, including 7 profile tests).
+- Profile: the top-right pill is a menu button (Profile & Settings, Active Sessions / Security,
+  Log out) with `aria-expanded`, click-outside and Escape close. `/profile` has an account header
+  with quick stats, editable name/currency/timezone, avatar colour presets, connected accounts,
+  `#security` (change password or set a password for Google-only accounts, Sign out everywhere
+  with a confirmation dialog) and a danger zone (CSV export, delete account with typed DELETE
+  confirmation). "Sign out everywhere" moved from the sidebar into `/profile#security`.
 - Inter font is loaded from Google Fonts with a system-font fallback. `color-scheme: light` keeps
   date, time and scrollbar controls light. `prefers-reduced-motion` turns off hover movement and
   chart animation.

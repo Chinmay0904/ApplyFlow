@@ -1,46 +1,24 @@
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
-import {
-  BriefcaseIcon,
-  CalendarIcon,
-  DashboardIcon,
-  DevicesIcon,
-  LogOutIcon,
-} from '../common/Icons.jsx';
+import { BriefcaseIcon, CalendarIcon, DashboardIcon, LogOutIcon } from '../common/Icons.jsx';
 
 export default function Sidebar({ open, onClose }) {
-  const { logout, logoutAll } = useAuth();
+  const { logout } = useAuth();
   const navigate = useNavigate();
-  const [busyAction, setBusyAction] = useState('');
-  const [error, setError] = useState('');
+  const [busyAction, setBusyAction] = useState(false);
 
   const handleLogout = async () => {
-    setError('');
-    setBusyAction('logout');
+    setBusyAction(true);
     try {
       await logout();
       navigate('/login', { replace: true });
     } finally {
-      setBusyAction('');
-    }
-  };
-
-  const handleLogoutAll = async () => {
-    setError('');
-    setBusyAction('logoutAll');
-    try {
-      await logoutAll();
-      navigate('/login', { replace: true });
-    } catch (err) {
-      setError(err.message || 'Could not sign out from all devices. Please try again.');
-    } finally {
-      setBusyAction('');
+      setBusyAction(false);
     }
   };
 
   const navClass = ({ isActive }) => `nav-item${isActive ? ' active' : ''}`;
-  const busy = Boolean(busyAction);
 
   return (
     <aside className={`sidebar${open ? ' is-open' : ''}`} aria-label="Main navigation">
@@ -69,29 +47,14 @@ export default function Sidebar({ open, onClose }) {
       </nav>
 
       <div className="sidebar-footer">
-        {error && (
-          <p className="sidebar-error" role="alert">
-            {error}
-          </p>
-        )}
         <button
           type="button"
           className="nav-item nav-logout"
           onClick={handleLogout}
-          disabled={busy}
+          disabled={busyAction}
         >
           <LogOutIcon size={18} />
-          {busyAction === 'logout' ? 'Logging out...' : 'Logout'}
-        </button>
-        <button
-          type="button"
-          className="nav-item nav-logout-all"
-          onClick={handleLogoutAll}
-          disabled={busy}
-          title="Ends your session on every device"
-        >
-          <DevicesIcon size={18} />
-          {busyAction === 'logoutAll' ? 'Signing out...' : 'Sign out everywhere'}
+          {busyAction ? 'Logging out...' : 'Logout'}
         </button>
       </div>
     </aside>

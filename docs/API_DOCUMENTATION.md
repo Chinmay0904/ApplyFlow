@@ -148,7 +148,50 @@ Response `200`:
 Errors: `401` when not logged in or the token is invalid/expired.
 
 User object fields: `id`, `name`, `email`, `provider` (`local` | `google` | `both`), `avatarUrl`
-(string, empty when not set), `createdAt`.
+(string, empty when not set), `avatarColor` (`indigo` | `violet` | `emerald` | `amber` | `rose` | `sky`),
+`currency` (`INR` | `USD`), `timezone` (IANA name, empty means browser timezone), `createdAt`.
+
+### `PATCH /api/auth/profile`
+
+Requires auth cookie. Send any of the fields below (at least one):
+
+```json
+{ "name": "Alex Morgan", "currency": "USD", "timezone": "Asia/Kolkata", "avatarColor": "emerald" }
+```
+
+- `name`: 2–100 characters.
+- `currency`: `INR` or `USD`.
+- `timezone`: a valid IANA timezone name (or empty).
+- `avatarColor`: one of the six avatar colour presets.
+
+Response `200` with the updated `user` object. Errors: `400` invalid value or empty body, `401`
+not logged in.
+
+### `POST /api/auth/change-password`
+
+Requires auth cookie. Rate limited (20 requests / 15 min per IP).
+
+Request for an account with a local password:
+
+```json
+{ "currentPassword": "Password123", "newPassword": "NewPassword456", "confirmPassword": "NewPassword456" }
+```
+
+A Google-only account sets its first password with `newPassword` and `confirmPassword` (no
+`currentPassword`); `provider` then becomes `both`. The password is hashed with bcrypt, the token
+version is incremented (old sessions end) and a fresh cookie is set for the current device.
+
+Response `200` with the updated `user` object. Errors: `400` wrong current password, short or
+mismatched new password, `401` not logged in.
+
+### `DELETE /api/auth/account`
+
+Requires auth cookie. Permanently deletes the user record and every application that belongs to
+it, then clears the auth cookie. Other users' records are not touched.
+
+Response `200`: `{ "success": true, "message": "Account deleted successfully", "data": {} }`.
+
+Errors: `401` not logged in.
 
 ### `POST /api/auth/forgot-password`
 

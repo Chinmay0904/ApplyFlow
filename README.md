@@ -204,6 +204,9 @@ Base URL: `/api`. All responses use `{ "success": boolean, "message": string, "d
 | POST | `/api/auth/logout` | No | Clear JWT cookie |
 | POST | `/api/auth/logout-all` | Yes | Revoke all existing tokens (sign out everywhere) and clear the cookie |
 | GET | `/api/auth/me` | Yes | Current user |
+| PATCH | `/api/auth/profile` | Yes | Update name, currency, timezone or avatar colour |
+| POST | `/api/auth/change-password` | Yes | Change password, or set a first password for a Google account |
+| DELETE | `/api/auth/account` | Yes | Delete the account and all of its applications |
 | POST | `/api/auth/forgot-password` | No | Validate a password reset request (no mailer is configured yet) |
 | GET | `/api/auth/google` | No | Start Google OAuth 2.0 sign-in (redirects to Google) |
 | GET | `/api/auth/google/callback` | No | Google OAuth callback; sets the JWT cookie and redirects to the app |
@@ -253,6 +256,10 @@ including the follow-up time, the calendar button and the CSV buttons.
 ### Follow-ups
 
 ![Follow-ups](docs/screenshots/follow-ups.png)
+
+### Profile & Settings
+
+![Profile](docs/screenshots/profile.png)
 
 ## 9. Installation Instructions
 
