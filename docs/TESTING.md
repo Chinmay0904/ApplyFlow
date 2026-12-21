@@ -84,6 +84,14 @@ the `Asia/Kolkata (GMT+5:30)` timezone label, clickable summary pills and per-ro
 temporary database and scripts were removed after the check. Screenshots in `docs/screenshots` were
 retaken from that run.
 
+Playwright E2E follow-up (December 21, 2026): the suite passes against the Phase 3 UI (1 passed,
+14.6 s including server start). Fixes: the Register step used `getByLabel('Confirm password')`, which
+matched both the input and the new "Show confirm password" button, so it now targets
+`#confirmPassword`; the browser timezone is fixed to `UTC` in `playwright.config.js`, so the
+2:30 PM follow-up becomes a deterministic UTC calendar event (`DTSTART:...T143000Z`); and the
+Profile step now checks that Connect Google is disabled with a friendly note when Google OAuth is
+not configured on the test server.
+
 ### Test development notes
 
 During test development these issues were fixed:

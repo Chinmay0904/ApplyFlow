@@ -37,7 +37,7 @@ test('register, add, edit, follow-up, calendar, CSV and delete', async ({ page, 
   await page.getByLabel('Full name').fill('E2E Student');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Confirm password').fill(password);
+  await page.locator('#confirmPassword').fill(password);
   await page.getByRole('button', { name: 'Create account' }).click();
 
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -104,8 +104,9 @@ test('register, add, edit, follow-up, calendar, CSV and delete', async ({ page, 
   const ics = await readStream(await icsDownload.createReadStream());
   expect(ics).toContain('BEGIN:VCALENDAR');
   expect(ics).toContain(`SUMMARY:Interview: ${company} (${role})`);
-  expect(ics).toMatch(/DTSTART:\d{8}T143000/);
-  expect(ics).toMatch(/DTEND:\d{8}T153000/);
+  // The browser timezone is UTC in this test, so the 2:30 PM follow-up becomes a UTC event.
+  expect(ics).toMatch(/DTSTART:\d{8}T143000Z/);
+  expect(ics).toMatch(/DTEND:\d{8}T153000Z/);
   expect(ics).toContain('END:VCALENDAR');
 
   // 7. Export all applications as CSV from the list page.
@@ -155,6 +156,9 @@ test('register, add, edit, follow-up, calendar, CSV and delete', async ({ page, 
   expect(tokenCookie).toBeTruthy();
 
   await page.goto('/profile');
+  // Google OAuth is not configured in the test server, so Connect Google is disabled with a note.
+  await expect(page.getByRole('button', { name: 'Connect Google' })).toBeDisabled();
+  await expect(page.getByText('Google sign-in is not set up on this server yet.')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out everywhere' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Sign out everywhere' }).click();

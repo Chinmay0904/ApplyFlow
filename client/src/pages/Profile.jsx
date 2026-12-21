@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import applicationApi from '../api/applicationApi.js';
+import authApi from '../api/authApi.js';
 import dashboardApi from '../api/dashboardApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Notice from '../components/common/Notice.jsx';
@@ -121,6 +122,7 @@ export default function Profile() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(true);
 
   const googleConnected = user.provider === 'google' || user.provider === 'both';
   const hasLocalPassword = user.provider !== 'google';
@@ -136,6 +138,19 @@ export default function Profile() {
       .catch(() => {
         if (active) setSummary(null);
       });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Disable Connect Google with a clear note when the server has no Google OAuth setup.
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(authApi.getAuthProviders?.())
+      .then((response) => {
+        if (active && response?.data) setGoogleEnabled(response.data.google !== false);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -472,7 +487,9 @@ export default function Profile() {
               <small>
                 {googleConnected
                   ? 'Connected. You can sign in with your Google account.'
-                  : 'Not connected yet. Link it to sign in with Google.'}
+                  : googleEnabled
+                    ? 'Not connected yet. Link it to sign in with Google.'
+                    : 'Google sign-in is not set up on this server yet.'}
               </small>
             </div>
             {googleConnected ? (
@@ -480,10 +497,19 @@ export default function Profile() {
                 <CheckCircleIcon size={13} />
                 Connected
               </span>
-            ) : (
+            ) : googleEnabled ? (
               <a href="/api/auth/google?from=login" className="btn btn-secondary btn-sm">
                 Connect Google
               </a>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled
+                title="Google sign-in is not set up on this server yet"
+              >
+                Connect Google
+              </button>
             )}
           </div>
         </section>

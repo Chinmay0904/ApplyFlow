@@ -17,6 +17,8 @@ module.exports = defineConfig({
     // Uses the Chrome that is already installed, so no browser download is needed.
     channel: 'chrome',
     headless: true,
+    // Fixed timezone so follow-up buckets and the UTC .ics event are deterministic.
+    timezoneId: 'UTC',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
