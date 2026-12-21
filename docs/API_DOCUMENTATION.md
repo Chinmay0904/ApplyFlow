@@ -214,6 +214,21 @@ A mail service is not configured yet, so no email is sent and `mailerConfigured`
 `/forgot-password` page shows this as a clear note. Errors: `400` invalid email, `429` too many
 attempts.
 
+### `GET /api/auth/providers`
+
+Public. Reports which optional sign-in providers are configured on this server, so the login and
+register pages can disable the Google button with a friendly note instead of sending the user to
+a redirect error.
+
+Response `200`:
+
+```json
+{ "success": true, "message": "Auth providers fetched successfully", "data": { "google": false } }
+```
+
+`google` is `true` only when `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_CALLBACK_URL`
+are all set.
+
 ### `GET /api/auth/google`
 
 Starts Google OAuth 2.0 (Authorization Code flow). Optional query: `from=login` (default) or
@@ -267,7 +282,9 @@ user's records. Request body fields other than the documented ones (for example 
   "workMode": "Remote",
   "jobDescription": "Build MERN features and REST APIs.",
   "sourceUrl": "https://friggacloud.com/careers",
-  "salary": "25,000 per month",
+  "salary": "25,000",
+  "salaryCurrency": "INR",
+  "salaryPeriod": "per month",
   "applicationDate": "2026-12-20T00:00:00.000Z",
   "status": "Assessment",
   "followUpDate": "2026-12-24T00:00:00.000Z",
@@ -289,7 +306,9 @@ Request (required fields: `companyName`, `jobRole`, `jobType`, `workMode`, `appl
   "jobType": "Internship",
   "workMode": "Remote",
   "location": "Pune, India",
-  "salary": "25,000 per month",
+  "salary": "25,000",
+  "salaryCurrency": "INR",
+  "salaryPeriod": "per month",
   "applicationDate": "2026-12-20",
   "status": "Applied",
   "followUpDate": "2026-12-24",
@@ -308,6 +327,7 @@ Rules:
 - `followUpDate`: `YYYY-MM-DD`, `null` or omitted
 - `followUpTime`: `HH:mm` (24-hour), `null` or omitted; requires a `followUpDate` (otherwise `400 "Set a follow-up date before adding a follow-up time"`)
 - `location`, `jobDescription`, `salary`, `notes`: optional strings (max lengths 120 / 5000 / 100 / 5000)
+- `salaryCurrency`: optional `INR` | `USD` | `EUR` | `GBP` or empty string; `salaryPeriod`: optional `per month` | `per year` | `LPA` or empty string. Older records with only a free-text `salary` keep working; the client shows currency and period only when they are set.
 
 Response `201`:
 
@@ -327,7 +347,8 @@ Query parameters:
 | `status` | one of the 7 statuses | — | Exact status filter |
 | `jobType` | `Internship` / `Full-Time` / `Part-Time` | — | Job type filter |
 | `workMode` | `Remote` / `Hybrid` / `On-site` | — | Work mode filter |
-| `followUp` | `overdue` / `today` / `upcoming` | — | Follow-up window (UTC day); excludes Rejected/Withdrawn |
+| `followUp` | `overdue` / `today` / `upcoming` | — | Follow-up window, compared in `tz` (UTC when omitted); excludes Rejected/Withdrawn |
+| `tz` | IANA timezone (e.g. `Asia/Kolkata`) | `UTC` | Timezone used to resolve "today" for follow-up filters; invalid values return `400` |
 | `sort` | `newest` / `oldest` / `followUp` | `newest` | `followUp` sorts ascending by follow-up date, without a date last |
 | `page` | integer ≥ 1 | `1` | Page number |
 | `limit` | integer 1–100 | `8` | Page size |
@@ -345,7 +366,8 @@ Response `200`:
 
 Errors: `400` invalid query value (e.g. status not in enum, limit > 100), `401`.
 
-Follow-up windows (UTC calendar day): `overdue` = before today, `today` = today, `upcoming` = after today.
+Follow-up windows: `overdue` = before today, `today` = today, `upcoming` = after today, where
+today is the calendar date in `tz` (UTC calendar day when `tz` is omitted).
 
 ### `GET /api/applications/:id`
 
@@ -440,11 +462,12 @@ Errors: `400` `"CSV content is required"`, `"CSV file is empty"`, `"CSV is missi
 ### `GET /api/applications/:id/calendar`
 
 Downloads an iCalendar (RFC 5545) file for the application's follow-up. Requires a follow-up date.
+Optional query: `tz` (IANA timezone, e.g. `Asia/Kolkata`); invalid values return `400`.
 Event details:
 
-- With `followUpTime`: a one-hour event at that clock time (`DTSTART:YYYYMMDDTHHmmss`,
-  `DTEND` one hour later, floating local time with no timezone suffix), with a display alarm
-  30 minutes before.
+- With `followUpTime`: a one-hour event at that clock time. Without `tz` the time is floating
+  (`DTSTART:YYYYMMDDTHHmmss`); with `tz` it is converted to UTC (`DTSTART:YYYYMMDDTHHmmssZ`).
+  A display alarm fires 30 minutes before in both cases.
 - Without `followUpTime`: an all-day event (`DTSTART;VALUE=DATE`, `DTEND;VALUE=DATE` next day).
 - `SUMMARY`: `Interview: Company (Role)` for status `Interview`, `Assessment: ...` for status
   `Assessment`, otherwise `Follow-up: ...`. `DESCRIPTION` lists status, role, job type, location,
@@ -496,6 +519,8 @@ follow-up date is set, `404` not found or owned by another user, `401`.
 ### `GET /api/dashboard/summary`
 
 Requires auth cookie. All values are calculated from the logged-in user's applications.
+Optional query: `tz` (IANA timezone) resolves which follow-ups are `today` or `overdue`;
+without it the UTC calendar day is used.
 
 Response `200`:
 
@@ -515,10 +540,10 @@ Response `200`:
       { "status": "Withdrawn", "count": 0 }
     ],
     "activity": [
-      { "date": "2026-12-10", "count": 1 },
-      { "date": "2026-12-15", "count": 1 },
-      { "date": "2026-12-18", "count": 1 },
-      { "date": "2026-12-20", "count": 1 }
+      { "date": "2026-12-10", "count": 1, "byStatus": { "Applied": 1 } },
+      { "date": "2026-12-15", "count": 2, "byStatus": { "Applied": 1, "Interview": 1 } },
+      { "date": "2026-12-18", "count": 1, "byStatus": { "Offer": 1 } },
+      { "date": "2026-12-20", "count": 1, "byStatus": { "Assessment": 1 } }
     ],
     "recentApplications": [ { } ],
     "upcomingFollowUps": [ { } ],
@@ -529,12 +554,30 @@ Response `200`:
 ```
 
 - `byStatus` always lists all 7 statuses in fixed order.
-- `activity` groups by UTC date of `applicationDate`, sorted ascending, keeping the last 30 dates with data.
+- `activity` groups by UTC date of `applicationDate`, sorted ascending, keeping the last 30 dates with data; each entry also carries `byStatus` counts for the chart tooltip.
 - `recentApplications`: latest 5 by creation time.
 - `upcomingFollowUps`: follow-up date after today, open statuses only, up to 10.
-- `dueTodayFollowUps`, `overdueFollowUps`: follow-up date today / before today, open statuses only, up to 20 each.
+- `dueTodayFollowUps`, `overdueFollowUps`: follow-up date today / before today, open statuses only, up to 20 each. Today is resolved in `tz` when provided.
 
-Errors: `401`.
+Errors: `400` invalid `tz`, `401`.
+
+### `GET /api/dashboard/follow-up-count`
+
+Requires auth cookie. Optional query: `tz` (IANA timezone, default `UTC`). Used by the sidebar
+Follow-ups badge.
+
+Response `200`:
+
+```json
+{
+  "success": true,
+  "message": "Follow-up count fetched successfully",
+  "data": { "overdue": 1, "today": 1, "total": 2 }
+}
+```
+
+`total` is overdue + due today and counts open applications only (Rejected and Withdrawn are
+excluded). Errors: `400` invalid `tz`, `401`.
 
 ---
 

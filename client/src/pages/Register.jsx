@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import authApi from '../api/authApi.js';
 import Notice from '../components/common/Notice.jsx';
 import {
   ArrowRightIcon,
@@ -30,6 +31,19 @@ export default function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(authApi.getAuthProviders?.())
+      .then((response) => {
+        if (active && response?.data) setGoogleEnabled(response.data.google !== false);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const oauthError = searchParams.get('oauthError');
   const oauthMessage = getOAuthErrorMessage(oauthError);
@@ -240,10 +254,27 @@ export default function Register() {
       <div className="auth-divider" role="separator" aria-label="Other sign-up options">
         <span>Or continue with</span>
       </div>
-      <a href="/api/auth/google?from=register" className="btn btn-google btn-block">
-        <GoogleIcon size={17} />
-        Sign up with Google
-      </a>
+      {googleEnabled ? (
+        <a href="/api/auth/google?from=register" className="btn btn-google btn-block">
+          <GoogleIcon size={17} />
+          Sign up with Google
+        </a>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="btn btn-google btn-block"
+            disabled
+            title="Google sign-in is not set up on this server yet"
+          >
+            <GoogleIcon size={17} />
+            Sign up with Google
+          </button>
+          <p className="auth-google-note">
+            Google sign-in is not available on this server yet. Use email and password instead.
+          </p>
+        </>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  authProviders,
   changePassword,
   deleteAccount,
   forgotPassword,
@@ -32,6 +33,7 @@ router.post('/logout', asyncHandler(logout));
 router.post('/logout-all', authMiddleware, asyncHandler(logoutAll));
 router.get('/me', authMiddleware, asyncHandler(getMe));
 router.post('/forgot-password', authLimiter, validate(forgotPasswordSchema), asyncHandler(forgotPassword));
+router.get('/providers', asyncHandler(authProviders));
 router.get('/google', asyncHandler(googleStart));
 router.get('/google/callback', asyncHandler(googleCallback));
 router.patch('/profile', authMiddleware, validate(updateProfileSchema), asyncHandler(updateProfile));

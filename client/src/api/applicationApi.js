@@ -24,8 +24,9 @@ export const applicationApi = {
     const response = await axiosInstance.delete(`/applications/${id}`);
     return response.data;
   },
-  async downloadCalendar(id) {
+  async downloadCalendar(id, tz) {
     const response = await axiosInstance.get(`/applications/${id}/calendar`, {
+      params: tz ? { tz } : undefined,
       responseType: 'blob',
     });
     return response.data;

@@ -16,6 +16,12 @@ vi.mock('../../api/applicationApi.js', () => ({
 
 vi.mock('../../utils/download.js', () => ({ saveBlob: vi.fn() }));
 
+vi.mock('../../context/AuthContext.jsx', () => ({
+  useAuth: () => ({
+    user: { name: 'Test User', currency: 'INR', timezone: 'Asia/Kolkata' },
+  }),
+}));
+
 const baseApplication = {
   _id: '65f000000000000000000001',
   companyName: 'Frigga Cloud Labs',
@@ -62,7 +68,10 @@ describe('ApplicationDetails follow-up time and calendar download', () => {
     await user.click(screen.getByRole('button', { name: /Add to calendar/i }));
 
     await waitFor(() =>
-      expect(applicationApi.downloadCalendar).toHaveBeenCalledWith(baseApplication._id)
+      expect(applicationApi.downloadCalendar).toHaveBeenCalledWith(
+        baseApplication._id,
+        'Asia/Kolkata'
+      )
     );
     expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), 'applyflow-frigga-cloud-labs.ics');
   });

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import FollowUpItem from '../common/FollowUpItem.jsx';
 
-export default function FollowUpPanel({ overdue = [], dueToday = [], upcoming = [] }) {
+export default function FollowUpPanel({ overdue = [], dueToday = [], upcoming = [], timeZone }) {
   const groups = [
     { key: 'overdue', title: 'Overdue', items: overdue, empty: 'No overdue follow-ups.' },
     { key: 'today', title: 'Due today', items: dueToday, empty: 'Nothing due today.' },
@@ -29,7 +29,7 @@ export default function FollowUpPanel({ overdue = [], dueToday = [], upcoming = 
               <ul className="followup-list">
                 {group.items.map((application) => (
                   <li key={application._id}>
-                    <FollowUpItem application={application} />
+                    <FollowUpItem application={application} timeZone={timeZone} />
                   </li>
                 ))}
               </ul>

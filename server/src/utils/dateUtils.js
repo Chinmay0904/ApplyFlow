@@ -2,8 +2,8 @@
  * Date helpers.
  *
  * Date-only fields (applicationDate, followUpDate) are stored as UTC midnight.
- * All "today" comparisons use the UTC calendar day, so overdue/today/upcoming
- * checks give the same result on every server and client timezone.
+ * "Today" is resolved in the user's timezone (tz) when one is supplied, and
+ * falls back to UTC so results stay stable everywhere.
  */
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,6 +21,33 @@ export function parseDateOnly(value) {
 
 export function isValidDateOnly(value) {
   return parseDateOnly(value) !== null;
+}
+
+export function isValidTimezone(value) {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Calendar date (YYYY-MM-DD) of "now" in the given IANA timezone. */
+export function todayDateOnlyInTimezone(timeZone = 'UTC') {
+  const tz = isValidTimezone(timeZone) ? timeZone : 'UTC';
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const get = (type) => parts.find((part) => part.type === type)?.value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+export function startOfTodayInTimezone(timeZone = 'UTC') {
+  return parseDateOnly(todayDateOnlyInTimezone(timeZone));
 }
 
 export function startOfTodayUTC() {

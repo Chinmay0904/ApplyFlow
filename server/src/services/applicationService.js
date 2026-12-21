@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import Application from '../models/Application.js';
 import { AppError } from '../utils/AppError.js';
 import { TERMINAL_STATUSES } from '../utils/constants.js';
-import { addDaysUTC, startOfTodayUTC } from '../utils/dateUtils.js';
+import { addDaysUTC, startOfTodayInTimezone } from '../utils/dateUtils.js';
 import { parseCsv, toCsv } from '../utils/csv.js';
 import { createApplicationSchema } from '../validators/applicationValidators.js';
 
@@ -67,7 +67,7 @@ function buildFilter(userId, query) {
   if (query.workMode) filter.workMode = query.workMode;
 
   if (query.followUp) {
-    const today = startOfTodayUTC();
+    const today = startOfTodayInTimezone(query.tz || 'UTC');
     const tomorrow = addDaysUTC(today, 1);
 
     // Follow-ups for closed applications (Rejected/Withdrawn) are not tracked.

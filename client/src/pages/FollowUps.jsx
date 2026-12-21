@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import applicationApi from '../api/applicationApi.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import LoadingState from '../components/common/LoadingState.jsx';
 import ErrorState from '../components/common/ErrorState.jsx';
+import Notice from '../components/common/Notice.jsx';
 import FollowUpItem from '../components/common/FollowUpItem.jsx';
+import { CheckCircleIcon } from '../components/common/Icons.jsx';
+import {
+  describeTimezone,
+  formatDate,
+  todayInTimezone,
+} from '../utils/dateUtils.js';
+import { getBrowserTimezone } from '../utils/timezones.js';
 
-const SECTIONS = [
+const SECTION_META = [
   {
     key: 'overdue',
     title: 'Overdue follow-ups',
@@ -14,7 +23,6 @@ const SECTIONS = [
   {
     key: 'today',
     title: 'Follow-ups due today',
-    hint: 'These follow-ups are due on today\u2019s UTC date.',
     empty: 'Nothing is due today.',
   },
   {
@@ -26,23 +34,39 @@ const SECTIONS = [
 ];
 
 export default function FollowUps() {
+  const { user } = useAuth();
+  const timeZone = user?.timezone || getBrowserTimezone();
+  const tzLabel = describeTimezone(timeZone);
+  const today = todayInTimezone(timeZone);
+
+  const sections = SECTION_META.map((section) =>
+    section.key === 'today'
+      ? {
+          ...section,
+          hint: `Due today, ${formatDate(`${today}T00:00:00.000Z`)} in your timezone (${tzLabel}).`,
+        }
+      : section
+  );
+
   const [lists, setLists] = useState({ overdue: [], today: [], upcoming: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const params = { sort: 'followUp', limit: 100 };
-      const [overdue, today, upcoming] = await Promise.all([
+      const params = { sort: 'followUp', limit: 100, tz: timeZone };
+      const [overdue, todayList, upcoming] = await Promise.all([
         applicationApi.list({ ...params, followUp: 'overdue' }),
         applicationApi.list({ ...params, followUp: 'today' }),
         applicationApi.list({ ...params, followUp: 'upcoming' }),
       ]);
       setLists({
         overdue: overdue.items,
-        today: today.items,
+        today: todayList.items,
         upcoming: upcoming.items,
       });
     } catch (err) {
@@ -50,11 +74,42 @@ export default function FollowUps() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [timeZone]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const handleMarkDone = async (application) => {
+    setNotice('');
+    setActionError('');
+    try {
+      await applicationApi.update(application._id, { followUpDate: null });
+      setNotice(`Follow-up for ${application.companyName} marked as done`);
+      await load();
+    } catch (err) {
+      setActionError(err.message || 'Could not update the follow-up.');
+    }
+  };
+
+  const handleReschedule = async (application, date) => {
+    setNotice('');
+    setActionError('');
+    try {
+      await applicationApi.update(application._id, {
+        followUpDate: date,
+        followUpTime: application.followUpTime || null,
+      });
+      setNotice(`Follow-up for ${application.companyName} moved to ${formatDate(`${date}T00:00:00.000Z`)}`);
+      await load();
+    } catch (err) {
+      setActionError(err.message || 'Could not reschedule the follow-up.');
+    }
+  };
+
+  const scrollToSection = (key) => {
+    document.getElementById(`followups-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <div className="page-stack">
@@ -71,13 +126,33 @@ export default function FollowUps() {
         </button>
       </div>
 
+      {notice && (
+        <Notice type="success" onClose={() => setNotice('')}>
+          {notice}
+        </Notice>
+      )}
+      {actionError && (
+        <Notice type="error" onClose={() => setActionError('')}>
+          {actionError}
+        </Notice>
+      )}
+
       <div className="followup-summary">
-        {SECTIONS.map((section) => (
-          <div key={section.key} className={`summary-pill summary-pill-${section.key}`}>
+        {sections.map((section) => (
+          <button
+            key={section.key}
+            type="button"
+            className={`summary-pill summary-pill-${section.key}`}
+            onClick={() => scrollToSection(section.key)}
+            title={`Jump to ${section.title.toLowerCase()}`}
+          >
             <span className="count-pill">{lists[section.key].length}</span>
             <span>{section.title}</span>
-          </div>
+          </button>
         ))}
+        <span className="followup-tz" title="Follow-up dates are compared in this timezone">
+          Timezone: {tzLabel}
+        </span>
       </div>
 
       {loading ? (
@@ -89,10 +164,15 @@ export default function FollowUps() {
           <ErrorState message={error} onRetry={load} />
         </div>
       ) : (
-        SECTIONS.map((section) => {
+        sections.map((section) => {
           const items = lists[section.key];
           return (
-            <section key={section.key} className="card" aria-labelledby={`followup-${section.key}`}>
+            <section
+              key={section.key}
+              id={`followups-${section.key}`}
+              className="card"
+              aria-labelledby={`followup-${section.key}`}
+            >
               <div className="card-header">
                 <div>
                   <h3 id={`followup-${section.key}`}>{section.title}</h3>
@@ -101,12 +181,20 @@ export default function FollowUps() {
                 <span className={`count-pill count-pill-${section.key}`}>{items.length}</span>
               </div>
               {items.length === 0 ? (
-                <p className="muted followup-empty">{section.empty}</p>
+                <div className="followup-empty-box">
+                  <CheckCircleIcon size={20} />
+                  <span>{section.empty}</span>
+                </div>
               ) : (
                 <ul className="followup-list">
                   {items.map((application) => (
                     <li key={application._id}>
-                      <FollowUpItem application={application} />
+                      <FollowUpItem
+                        application={application}
+                        timeZone={timeZone}
+                        onMarkDone={handleMarkDone}
+                        onReschedule={handleReschedule}
+                      />
                     </li>
                   ))}
                 </ul>

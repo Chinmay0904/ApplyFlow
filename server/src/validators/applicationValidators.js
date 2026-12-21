@@ -73,6 +73,22 @@ const applicationFieldsSchema = z.object({
     .optional(),
   sourceUrl: z.preprocess((value) => (value === null ? '' : value), sourceUrlField.optional()),
   salary: z.string().trim().max(100, 'Salary must be at most 100 characters').optional(),
+  salaryCurrency: z.preprocess(
+    (value) => (value === null ? '' : value),
+    z
+      .enum(['', 'INR', 'USD', 'EUR', 'GBP'], {
+        errorMap: () => ({ message: 'Salary currency must be one of: INR, USD, EUR, GBP' }),
+      })
+      .optional()
+  ),
+  salaryPeriod: z.preprocess(
+    (value) => (value === null ? '' : value),
+    z
+      .enum(['', 'per month', 'per year', 'LPA'], {
+        errorMap: () => ({ message: 'Salary period must be one of: per month, per year, LPA' }),
+      })
+      .optional()
+  ),
   applicationDate: dateOnlyField('Application date'),
   status: enumField(APPLICATION_STATUSES, 'Status').optional(),
   followUpDate: followUpDateField,
@@ -154,4 +170,21 @@ export const applicationQuerySchema = z.object({
   ),
   page: queryNumber(1, 100000, 'Page'),
   limit: queryNumber(8, 100, 'Limit'),
+  // IANA timezone used to decide which follow-ups are overdue, due today or upcoming.
+  tz: z
+    .string()
+    .trim()
+    .max(64, 'Timezone name is too long')
+    .refine(
+      (value) => {
+        try {
+          new Intl.DateTimeFormat('en-US', { timeZone: value });
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      { message: 'Timezone must be a valid IANA timezone name' }
+    )
+    .optional(),
 });

@@ -31,4 +31,25 @@ export const SORT_OPTIONS = [
   { value: 'followUp', label: 'Upcoming follow-up' },
 ];
 
-export const PAGE_SIZE = 8;
+export const PAGE_SIZE = 10;
+export const PAGE_SIZE_OPTIONS = [10, 20, 50];
+
+export const SALARY_CURRENCIES = [
+  { value: 'INR', label: 'INR (\u20b9)' },
+  { value: 'USD', label: 'USD ($)' },
+  { value: 'EUR', label: 'EUR (\u20ac)' },
+  { value: 'GBP', label: 'GBP (\u00a3)' },
+];
+
+export const SALARY_PERIODS = [
+  { value: 'per month', label: 'per month' },
+  { value: 'per year', label: 'per year' },
+  { value: 'LPA', label: 'LPA' },
+];
+
+export const CURRENCY_SYMBOLS = {
+  INR: '\u20b9',
+  USD: '$',
+  EUR: '\u20ac',
+  GBP: '\u00a3',
+};

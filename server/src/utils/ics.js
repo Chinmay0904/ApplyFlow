@@ -1,13 +1,45 @@
 import { AppError } from './AppError.js';
+import { isValidTimezone } from './dateUtils.js';
 
 /**
  * Build a calendar file (RFC 5545 iCalendar) with one follow-up event.
  *
  * - A follow-up date with a time becomes a one-hour event.
- *   The time is stored as a "floating" local time (no timezone suffix), so the
- *   calendar app places it at that clock time in the user's own timezone.
+ *   When a timezone is supplied, the local date/time is converted to UTC and
+ *   written with a trailing Z, so every calendar app shows the exact instant.
+ *   Without a timezone, the old "floating" local time format is kept.
  * - A follow-up date without a time becomes an all-day event.
  */
+
+/** Offset of a timezone at a given instant (local minus UTC, in milliseconds). */
+function timezoneOffsetMs(date, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type) => Number(parts.find((part) => part.type === type)?.value || 0);
+  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'));
+  return asUtc - date.getTime();
+}
+
+/** Convert a wall-clock date and time in a timezone to the matching UTC instant. */
+function zonedDateTimeToUtc(day, time, timeZone) {
+  const [year, month, date] = day.split('-').map(Number);
+  const [hours, minutes] = time.split(':').map(Number);
+  const localAsUtc = Date.UTC(year, month - 1, date, hours, minutes, 0);
+  let offset = timezoneOffsetMs(new Date(localAsUtc), timeZone);
+  let utc = localAsUtc - offset;
+  // Refine once for daylight-saving changes around the event date.
+  offset = timezoneOffsetMs(new Date(utc), timeZone);
+  utc = localAsUtc - offset;
+  return new Date(utc);
+}
 
 function escapeIcsText(value = '') {
   return String(value)
@@ -72,7 +104,7 @@ function eventLabel(status) {
   return 'Follow-up';
 }
 
-export function buildFollowUpIcs(application, now = new Date()) {
+export function buildFollowUpIcs(application, now = new Date(), timeZone = undefined) {
   if (!application?.followUpDate) {
     throw new AppError(400, 'Set a follow-up date before downloading a calendar file');
   }
@@ -110,8 +142,15 @@ export function buildFollowUpIcs(application, now = new Date()) {
     const start = new Date(`${day}T${hours}:${minutes}:00.000Z`);
     const end = new Date(start.getTime() + 60 * 60 * 1000);
     uidSuffix += `T${hours}${minutes}`;
-    lines.push(`DTSTART:${compactLocalDateTime(start)}`);
-    lines.push(`DTEND:${compactLocalDateTime(end)}`);
+    if (timeZone && isValidTimezone(timeZone)) {
+      const utcStart = zonedDateTimeToUtc(day, time, timeZone);
+      const utcEnd = new Date(utcStart.getTime() + 60 * 60 * 1000);
+      lines.push(`DTSTART:${compactUtcDateTime(utcStart)}`);
+      lines.push(`DTEND:${compactUtcDateTime(utcEnd)}`);
+    } else {
+      lines.push(`DTSTART:${compactLocalDateTime(start)}`);
+      lines.push(`DTEND:${compactLocalDateTime(end)}`);
+    }
   } else {
     lines.push(`DTSTART;VALUE=DATE:${compactDate(day)}`);
     lines.push(`DTEND;VALUE=DATE:${nextDayCompact(day)}`);

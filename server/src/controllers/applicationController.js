@@ -9,6 +9,8 @@ import {
   updateApplication,
 } from '../services/applicationService.js';
 import { buildFollowUpIcs } from '../utils/ics.js';
+import { isValidTimezone } from '../utils/dateUtils.js';
+import { AppError } from '../utils/AppError.js';
 
 export async function list(req, res) {
   const result = await listApplications(req.user._id, req.validatedQuery);
@@ -79,7 +81,13 @@ export async function importCsv(req, res) {
 
 export async function calendar(req, res) {
   const application = await getApplicationForCalendar(req.user._id, req.params.id);
-  const ics = buildFollowUpIcs(application);
+  const tz = typeof req.query.tz === 'string' ? req.query.tz.trim() : '';
+  if (tz && !isValidTimezone(tz)) {
+    throw new AppError(400, 'Timezone must be a valid IANA timezone name');
+  }
+  // The client sends the user's saved timezone (or the browser timezone) so timed
+  // events land at the right instant. Without tz the old floating-time format is kept.
+  const ics = buildFollowUpIcs(application, new Date(), tz || undefined);
   const slug =
     application.companyName
       .toLowerCase()

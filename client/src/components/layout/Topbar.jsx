@@ -30,8 +30,8 @@ export function getInitials(name = '') {
     .join('');
 }
 
-// Routes that already show their own "Add Application" button (or are the add form).
-const ROUTES_WITHOUT_TOPBAR_ADD = ['/applications', '/applications/new'];
+// The add form is the only page that hides the topbar "Add Application" button.
+const ROUTES_WITHOUT_TOPBAR_ADD = ['/applications/new'];
 
 export default function Topbar({ onMenuClick }) {
   const location = useLocation();

@@ -1,5 +1,5 @@
 import { SearchIcon } from '../common/Icons.jsx';
-import { APPLICATION_STATUSES, JOB_TYPES, SORT_OPTIONS } from '../../utils/constants.js';
+import { APPLICATION_STATUSES, JOB_TYPES, SORT_OPTIONS, WORK_MODES } from '../../utils/constants.js';
 
 export default function ApplicationFilters({
   search,
@@ -8,6 +8,8 @@ export default function ApplicationFilters({
   onStatusChange,
   jobType,
   onJobTypeChange,
+  workMode,
+  onWorkModeChange,
   sort,
   onSortChange,
   onClear,
@@ -50,6 +52,22 @@ export default function ApplicationFilters({
         >
           <option value="">All types</option>
           {JOB_TYPES.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="filter-field">
+        <span>Work mode</span>
+        <select
+          value={workMode}
+          onChange={(event) => onWorkModeChange(event.target.value)}
+          aria-label="Filter by work mode"
+        >
+          <option value="">All modes</option>
+          {WORK_MODES.map((item) => (
             <option key={item} value={item}>
               {item}
             </option>

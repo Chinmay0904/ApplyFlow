@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Notice from '../common/Notice.jsx';
-import { APPLICATION_STATUSES, JOB_TYPES, WORK_MODES } from '../../utils/constants.js';
+import {
+  APPLICATION_STATUSES,
+  JOB_TYPES,
+  SALARY_CURRENCIES,
+  SALARY_PERIODS,
+  WORK_MODES,
+} from '../../utils/constants.js';
 import {
   emptyApplicationForm,
   formValuesToPayload,
@@ -171,19 +177,53 @@ export default function ApplicationForm({
             <FieldError message={errors.location} />
           </div>
 
-          <div className="form-field">
+          <div className="form-field form-field-salary">
             <label htmlFor="salary">Salary or stipend</label>
-            <input
-              id="salary"
-              name="salary"
-              type="text"
-              value={values.salary}
-              onChange={handleChange}
-              placeholder="e.g. 25,000 per month"
-              className={errors.salary ? 'has-error' : ''}
-              aria-invalid={Boolean(errors.salary)}
-            />
+            <div className="salary-row">
+              <select
+                id="salaryCurrency"
+                name="salaryCurrency"
+                value={values.salaryCurrency}
+                onChange={handleChange}
+                aria-label="Salary currency"
+                className={errors.salaryCurrency ? 'has-error' : ''}
+              >
+                <option value="">Currency</option>
+                {SALARY_CURRENCIES.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                id="salary"
+                name="salary"
+                type="text"
+                value={values.salary}
+                onChange={handleChange}
+                placeholder="e.g. 25,000"
+                className={errors.salary ? 'has-error' : ''}
+                aria-invalid={Boolean(errors.salary)}
+              />
+              <select
+                id="salaryPeriod"
+                name="salaryPeriod"
+                value={values.salaryPeriod}
+                onChange={handleChange}
+                aria-label="Salary pay period"
+                className={errors.salaryPeriod ? 'has-error' : ''}
+              >
+                <option value="">Pay period</option>
+                {SALARY_PERIODS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <FieldError message={errors.salary} />
+            <FieldError message={errors.salaryCurrency} />
+            <FieldError message={errors.salaryPeriod} />
           </div>
         </div>
       </div>
@@ -250,7 +290,7 @@ export default function ApplicationForm({
               value={values.followUpTime}
               onChange={handleChange}
               disabled={!values.followUpDate}
-              className={errors.followUpTime ? 'has-error' : ''}
+              className={errors.followUpTime ? 'has-error' : 'input-disabled-soft'}
               aria-invalid={Boolean(errors.followUpTime)}
             />
             <FieldError message={errors.followUpTime} />
@@ -313,21 +353,24 @@ export default function ApplicationForm({
         </div>
       </div>
 
-      <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting ? 'Saving...' : submitLabel}
-        </button>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => navigate(cancelTo, cancelState ? { state: cancelState } : undefined)}
-          disabled={submitting}
-        >
-          Cancel
-        </button>
+      <div className="form-sticky-bar">
         <Link to="/applications" className="text-link form-back-link">
           Back to applications
         </Link>
+        <div className="form-sticky-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => navigate(cancelTo, cancelState ? { state: cancelState } : undefined)}
+            disabled={submitting}
+          >
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting && <span className="btn-spinner" aria-hidden="true" />}
+            {submitting ? 'Saving...' : submitLabel}
+          </button>
+        </div>
       </div>
     </form>
   );

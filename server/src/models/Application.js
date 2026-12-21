@@ -67,6 +67,17 @@ const applicationSchema = new mongoose.Schema(
       maxlength: [100, 'Salary must be at most 100 characters'],
       default: '',
     },
+    // Optional structured pay details. Old records keep only the salary text.
+    salaryCurrency: {
+      type: String,
+      enum: ['', 'INR', 'USD', 'EUR', 'GBP'],
+      default: '',
+    },
+    salaryPeriod: {
+      type: String,
+      enum: ['', 'per month', 'per year', 'LPA'],
+      default: '',
+    },
     applicationDate: {
       type: Date,
       required: [true, 'Application date is required'],

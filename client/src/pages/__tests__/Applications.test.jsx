@@ -43,7 +43,7 @@ describe('Applications page', () => {
   it('shows the empty state with a link to add the first application', async () => {
     applicationApi.list.mockResolvedValue({
       items: [],
-      pagination: { page: 1, limit: 8, total: 0, totalPages: 0 },
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
     });
 
     renderApplications();
@@ -70,7 +70,7 @@ describe('Applications page', () => {
           followUpDate: '2026-12-25T00:00:00.000Z',
         },
       ],
-      pagination: { page: 1, limit: 8, total: 1, totalPages: 1 },
+      pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
     });
 
     renderApplications();
@@ -87,7 +87,7 @@ describe('Applications page', () => {
   it('restores search, filters, sort and page from the URL', async () => {
     applicationApi.list.mockResolvedValue({
       items: [],
-      pagination: { page: 2, limit: 8, total: 9, totalPages: 2 },
+      pagination: { page: 2, limit: 10, total: 9, totalPages: 2 },
     });
 
     renderApplications('/applications?search=frigga&status=Assessment&sort=oldest&page=2');
@@ -95,7 +95,7 @@ describe('Applications page', () => {
     expect(await screen.findByText('No matching applications')).toBeInTheDocument();
     expect(applicationApi.list).toHaveBeenCalledWith({
       page: 2,
-      limit: 8,
+      limit: 10,
       sort: 'oldest',
       search: 'frigga',
       status: 'Assessment',
@@ -108,7 +108,7 @@ describe('Applications page', () => {
     const user = userEvent.setup();
     applicationApi.list.mockResolvedValue({
       items: [],
-      pagination: { page: 1, limit: 8, total: 0, totalPages: 0 },
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
     });
 
     renderApplications('/applications?page=2');
@@ -121,7 +121,7 @@ describe('Applications page', () => {
     await waitFor(() => {
       expect(applicationApi.list).toHaveBeenLastCalledWith({
         page: 1,
-        limit: 8,
+        limit: 10,
         sort: 'newest',
         status: 'Offer',
       });
@@ -132,7 +132,7 @@ describe('Applications page', () => {
     const user = userEvent.setup();
     applicationApi.list.mockResolvedValue({
       items: [],
-      pagination: { page: 1, limit: 8, total: 1, totalPages: 1 },
+      pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
     });
     applicationApi.exportCsv.mockResolvedValue(new Blob(['companyName\nAcme'], { type: 'text/csv' }));
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
@@ -156,7 +156,7 @@ describe('Applications page', () => {
     const user = userEvent.setup();
     applicationApi.list.mockResolvedValue({
       items: [],
-      pagination: { page: 1, limit: 8, total: 0, totalPages: 0 },
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
     });
     applicationApi.importCsv.mockResolvedValue({
       success: true,
@@ -185,7 +185,7 @@ describe('Applications page', () => {
     const user = userEvent.setup();
     applicationApi.list.mockResolvedValue({
       items: [],
-      pagination: { page: 1, limit: 8, total: 0, totalPages: 0 },
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
     });
     applicationApi.importCsv.mockRejectedValue(new Error('CSV is missing required columns: jobType'));
 
@@ -204,7 +204,7 @@ describe('Applications page', () => {
     applicationApi.list.mockRejectedValueOnce(new Error('Cannot reach the server.'));
     applicationApi.list.mockResolvedValueOnce({
       items: [],
-      pagination: { page: 1, limit: 8, total: 0, totalPages: 0 },
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
     });
 
     renderApplications();

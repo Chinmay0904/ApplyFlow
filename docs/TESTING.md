@@ -29,15 +29,15 @@ npm run lint
 npm run build
 ```
 
-### Results (latest run after the follow-up, CSV, session and split-load changes)
+### Results (latest run after the Phase 3 UI upgrades, December 21, 2026)
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests (Vitest + Supertest) | `npm run test:server` | **8 files passed, 55 tests passed, 0 failed** |
+| Backend tests (Vitest + Supertest) | `npm run test:server` | **10 files passed, 71 tests passed, 0 failed** |
 | Frontend tests (Vitest + React Testing Library) | `npm run test:client` | **7 files passed, 34 tests passed, 0 failed** |
 | End-to-end test (Playwright) | `npm run test:e2e` | **1 passed** (4.5 s test, 12.2 s including server start) |
 | ESLint (server + client) | `npm run lint` | **exit 0, no errors, no warnings** |
-| Production build | `npm run build` | **exit 0**, `client/dist` built. Entry JS 242.25 kB (81.66 kB gzip); Dashboard chunk 414.57 kB (113.82 kB gzip) loaded on demand; CSS 23.51 kB (5.03 kB gzip) |
+| Production build | `npm run build` | **exit 0**, `client/dist` built. Entry JS 249.03 kB (83.63 kB gzip); Dashboard chunk 420.27 kB (115.54 kB gzip) loaded on demand |
 
 Before route splitting the single JS bundle was about 689 kB (203 kB gzip). The entry download is
 now about 65 % smaller; charts load only when the Dashboard is opened.
@@ -57,6 +57,8 @@ now about 65 % smaller; charts load only when the Dashboard is opened.
 | `server/tests/applications.test.js` | 12 | Create persisted in MongoDB for the session user with default status and no `user`/`__v` in the response; validation of required fields, status / job type / work mode enums, impossible dates (`2024-02-31`), invalid follow-up dates, invalid URLs (`javascript:` and plain text) and valid URLs; invalid id → 400, missing id → 404 on GET/PATCH/DELETE; read single application with full details; update status, follow-up date and notes, clear follow-up with `null`, reject invalid status, empty body and empty company name; delete; ownership isolation (second user list empty, GET/PATCH/DELETE on first user's id → 404, `user` field in POST body ignored); search by company and role (case-insensitive, regex characters escaped); filter by status and job type; invalid filter → 400; sort newest / oldest / upcoming follow-up (no-date items last); pagination metadata and out-of-range page; limit > 100 rejected; follow-up filters overdue / today / upcoming with closed applications excluded |
 | `server/tests/dashboard.test.js` | 4 | Empty summary for a new user (all 7 statuses with 0, empty lists); real counts by status, activity grouped by application date, recent applications limited to 5 newest first, overdue / due today / upcoming lists excluding closed applications; summary updates after create, update and delete; another user's applications never appear |
 | `server/tests/health.test.js` | 4 | `GET /api/health` reports API ok and database connected; unknown `/api/*` returns JSON 404; starting the server with an unreachable MongoDB URI fails fast with exit code 1 and `Failed to start ApplyFlow server`; starting with missing environment variables fails with `Invalid environment configuration` |
+| `server/tests/googleAuth.test.js` | 9 | Google OAuth start and callback flow: missing configuration redirects with `oauthError=google_not_configured`; state cookie and Google redirect URL; invalid/mismatched state rejected; new Google account created with `provider: google`; existing account linked by verified email; cancelled consent redirect; callback errors never leak tokens |
+| `server/tests/profile.test.js` | 7 | `PATCH /api/auth/profile` updates name, currency, timezone and avatar colour with validation; `POST /api/auth/change-password` requires the current password except for Google-only accounts; `DELETE /api/auth/account` verifies the typed confirmation, deletes the user's applications and clears the cookie |
 
 ### Frontend test files (34 tests)
 
@@ -68,7 +70,19 @@ now about 65 % smaller; charts load only when the Dashboard is opened.
 | `client/src/components/common/__tests__/CommonComponents.test.jsx` | 5 | StatusBadge renders label and status class; EmptyState shows title, message and action; ErrorState shows message and calls `onRetry`; Notice shows role and closes; ConfirmDialog focuses Cancel, closes on Escape and restores focus to the trigger |
 | `client/src/routes/ProtectedRoute.test.jsx` | 4 | Session loader while initializing; unauthenticated user redirected to login; authenticated user sees protected content; logged-in user sent away from login |
 | `client/src/pages/__tests__/Applications.test.jsx` | 8 | Empty state with "Add your first application" link; rows render company, status badge, result summary and view link; search, filters, sort and page are restored from the URL; filter changes are written to the URL and go back to page 1; export button calls the CSV API and triggers a file download; import upload sends the file text and shows the imported/skipped summary with the first bad row; failed import shows the backend error; API error shows error state and the retry button reloads the list |
-| `client/src/pages/__tests__/ApplicationDetails.test.jsx` | 3 | Follow-up shows the date and formatted time (`Dec 25, 2026 at 2:30 PM`); "Add to calendar (.ics)" calls the calendar API and saves `applyflow-<company>.ics`; the button is hidden when no follow-up date is set; a failed download shows an error notice |
+| `client/src/pages/__tests__/ApplicationDetails.test.jsx` | 3 | Follow-up shows the date and formatted time (`Dec 25, 2026 at 2:30 PM`); "Add to calendar (.ics)" calls the calendar API with the profile timezone and saves `applyflow-<company>.ics`; the button is hidden when no follow-up date is set; a failed download shows an error notice |
+
+Phase 3 added manual browser checks in a temporary `applyflow_visual` database (headless Chrome, 1440×900,
+timezone `Asia/Kolkata`): login page Google button disabled with a friendly note when Google is not
+configured; dashboard cards link to filtered lists, Needs Attention lists overdue and due-today
+items, the sync pill shows `Synced just now`, chart hover tooltips show counts and status breakdown;
+applications list shows `Showing 1–6 of 6 applications`, 10/20/50 rows per page, Work Mode filter,
+CSV format helper and coloured follow-up states; details page shows the pipeline stepper,
+`₹25,000 per month`, inline Mark done / Reschedule and notes editing; the form has the sticky
+Cancel/Save bar with INR/USD/EUR/GBP currency and pay period selects; the Follow-ups page shows
+the `Asia/Kolkata (GMT+5:30)` timezone label, clickable summary pills and per-row actions. The
+temporary database and scripts were removed after the check. Screenshots in `docs/screenshots` were
+retaken from that run.
 
 ### Test development notes
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import applicationApi from '../api/applicationApi.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import LoadingState from '../components/common/LoadingState.jsx';
 import ErrorState from '../components/common/ErrorState.jsx';
 import Notice from '../components/common/Notice.jsx';
@@ -8,19 +9,29 @@ import StatusBadge from '../components/common/StatusBadge.jsx';
 import ConfirmDialog from '../components/common/ConfirmDialog.jsx';
 import {
   ArrowLeftIcon,
+  CheckIcon,
   DownloadIcon,
   ExternalLinkIcon,
   PencilIcon,
   TrashIcon,
 } from '../components/common/Icons.jsx';
 import {
+  addDaysToDateString,
   describeFollowUpState,
   formatDate,
   formatFollowUp,
   getFollowUpState,
+  todayInTimezone,
+  toDateInputValue,
 } from '../utils/dateUtils.js';
+import { getBrowserTimezone } from '../utils/timezones.js';
 import { saveBlob } from '../utils/download.js';
+import { formatSalary } from '../utils/salary.js';
+import { getMonogramTone } from '../utils/monogram.js';
+import { TERMINAL_STATUSES } from '../utils/constants.js';
 import { getInitials } from '../components/layout/Topbar.jsx';
+
+const PIPELINE_STAGES = ['Wishlist', 'Applied', 'Assessment', 'Interview', 'Offer'];
 
 function DetailItem({ label, children }) {
   return (
@@ -35,6 +46,9 @@ export default function ApplicationDetails() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const timeZone = user?.timezone || getBrowserTimezone();
+
   const [application, setApplication] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -43,6 +57,14 @@ export default function ApplicationDetails() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [downloadingCalendar, setDownloadingCalendar] = useState(false);
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [savingFollowUp, setSavingFollowUp] = useState(false);
+  const [editingNotes, setEditingNotes] = useState(false);
+  const [notesDraft, setNotesDraft] = useState('');
+  const [savingNotes, setSavingNotes] = useState(false);
+
   // Filters from the list page, so back/delete return to the same results.
   const listSearch = location.state?.listSearch || '';
   const applicationsPath = `/applications${listSearch}`;
@@ -90,7 +112,7 @@ export default function ApplicationDetails() {
     setActionError('');
     setDownloadingCalendar(true);
     try {
-      const blob = await applicationApi.downloadCalendar(id);
+      const blob = await applicationApi.downloadCalendar(id, timeZone);
       const slug =
         application.companyName
           .toLowerCase()
@@ -102,6 +124,96 @@ export default function ApplicationDetails() {
       setActionError(err.message || 'Could not download the calendar file.');
     } finally {
       setDownloadingCalendar(false);
+    }
+  };
+
+  const changeStatus = async (status) => {
+    if (status === application.status || savingStatus) return;
+    setNotice('');
+    setActionError('');
+    setSavingStatus(true);
+    try {
+      const updated = await applicationApi.update(id, { status });
+      setApplication((current) => ({
+        ...current,
+        ...(updated && typeof updated === 'object' ? updated : {}),
+        status,
+      }));
+      setNotice(`Status updated to ${status}`);
+    } catch (err) {
+      setActionError(err.message || 'Could not update the status.');
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
+  const handleMarkDone = async () => {
+    setNotice('');
+    setActionError('');
+    setSavingFollowUp(true);
+    try {
+      await applicationApi.update(id, { followUpDate: null, followUpTime: null });
+      setApplication((current) => ({ ...current, followUpDate: null, followUpTime: null }));
+      setNotice('Follow-up marked as done');
+    } catch (err) {
+      setActionError(err.message || 'Could not update the follow-up.');
+    } finally {
+      setSavingFollowUp(false);
+    }
+  };
+
+  const openReschedule = () => {
+    const today = todayInTimezone(timeZone);
+    setRescheduleDate(
+      application.followUpDate ? toDateInputValue(application.followUpDate) : addDaysToDateString(today, 1)
+    );
+    setRescheduleOpen((open) => !open);
+  };
+
+  const handleReschedule = async () => {
+    if (!rescheduleDate) return;
+    setNotice('');
+    setActionError('');
+    setSavingFollowUp(true);
+    try {
+      const payload = {
+        followUpDate: rescheduleDate,
+        followUpTime: application.followUpTime || null,
+      };
+      await applicationApi.update(id, payload);
+      setApplication((current) => ({
+        ...current,
+        followUpDate: new Date(`${rescheduleDate}T00:00:00.000Z`).toISOString(),
+        followUpTime: current.followUpTime || null,
+      }));
+      setRescheduleOpen(false);
+      setNotice(`Follow-up rescheduled to ${formatDate(`${rescheduleDate}T00:00:00.000Z`)}`);
+    } catch (err) {
+      setActionError(err.message || 'Could not reschedule the follow-up.');
+    } finally {
+      setSavingFollowUp(false);
+    }
+  };
+
+  const startNotesEdit = () => {
+    setNotesDraft(application.notes || '');
+    setEditingNotes(true);
+  };
+
+  const handleSaveNotes = async () => {
+    setNotice('');
+    setActionError('');
+    setSavingNotes(true);
+    try {
+      const notes = notesDraft.trim();
+      await applicationApi.update(id, { notes });
+      setApplication((current) => ({ ...current, notes }));
+      setEditingNotes(false);
+      setNotice('Notes saved');
+    } catch (err) {
+      setActionError(err.message || 'Could not save your notes.');
+    } finally {
+      setSavingNotes(false);
     }
   };
 
@@ -119,7 +231,10 @@ export default function ApplicationDetails() {
     );
   }
 
-  const followUpState = getFollowUpState(application.followUpDate);
+  const followUpState = getFollowUpState(application.followUpDate, timeZone);
+  const salaryText = formatSalary(application);
+  const activeStageIndex = PIPELINE_STAGES.indexOf(application.status);
+  const isTerminal = TERMINAL_STATUSES.includes(application.status);
 
   return (
     <div className="page-stack">
@@ -142,7 +257,10 @@ export default function ApplicationDetails() {
       <section className="card detail-header">
         <div className="detail-title">
           <div className="detail-title-main">
-            <span className="avatar avatar-lg" aria-hidden="true">
+            <span
+              className={`avatar avatar-lg avatar-tone-${getMonogramTone(application.companyName)}`}
+              aria-hidden="true"
+            >
               {getInitials(application.companyName)}
             </span>
             <div>
@@ -184,6 +302,62 @@ export default function ApplicationDetails() {
             </button>
           </div>
         </div>
+
+        <div className="pipeline-block" aria-label="Pipeline stage">
+          <div className="pipeline-head">
+            <span className="pipeline-label">Pipeline stage</span>
+            <span className="pipeline-hint">
+              {savingStatus ? 'Saving...' : 'Click a stage to update the status'}
+            </span>
+          </div>
+          <ol className="pipeline-stepper">
+            {PIPELINE_STAGES.map((stage, index) => {
+              const isCurrent = application.status === stage;
+              const isDone = activeStageIndex > index;
+              return (
+                <li key={stage} className="pipeline-step">
+                  <button
+                    type="button"
+                    className={`pipeline-step-btn${isCurrent ? ' is-current' : ''}${
+                      isDone ? ' is-done' : ''
+                    }`}
+                    onClick={() => changeStatus(stage)}
+                    disabled={savingStatus}
+                    aria-current={isCurrent ? 'step' : undefined}
+                    aria-label={`Set status to ${stage}`}
+                    title={isCurrent ? `Current stage: ${stage}` : `Move to ${stage}`}
+                  >
+                    <span className="pipeline-dot">
+                      {isDone ? <CheckIcon size={12} /> : index + 1}
+                    </span>
+                    <span className="pipeline-name">{stage}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="pipeline-terminal">
+            <span className="pipeline-terminal-label">Close application:</span>
+            {TERMINAL_STATUSES.map((terminal) => (
+              <button
+                key={terminal}
+                type="button"
+                className={`btn btn-sm pipeline-terminal-btn${
+                  application.status === terminal ? ' is-active' : ''
+                }`}
+                onClick={() => changeStatus(terminal)}
+                disabled={savingStatus}
+                aria-pressed={application.status === terminal}
+                aria-label={`Set status to ${terminal}`}
+              >
+                {terminal}
+              </button>
+            ))}
+            {isTerminal && (
+              <span className="pipeline-hint">This application is closed.</span>
+            )}
+          </div>
+        </div>
       </section>
 
       <section className="card">
@@ -194,16 +368,77 @@ export default function ApplicationDetails() {
           <DetailItem label="Job type">{application.jobType}</DetailItem>
           <DetailItem label="Work mode">{application.workMode}</DetailItem>
           <DetailItem label="Location">{application.location || '\u2014'}</DetailItem>
-          <DetailItem label="Salary or stipend">{application.salary || '\u2014'}</DetailItem>
+          <DetailItem label="Salary or stipend">{salaryText || '\u2014'}</DetailItem>
           <DetailItem label="Application date">{formatDate(application.applicationDate)}</DetailItem>
           <DetailItem label="Follow-up">
             {application.followUpDate ? (
               <span className={`followup-text followup-${followUpState}`}>
                 {formatFollowUp(application.followUpDate, application.followUpTime)} (
-                {describeFollowUpState(application.followUpDate)})
+                {describeFollowUpState(application.followUpDate, timeZone)})
               </span>
             ) : (
               'Not set'
+            )}
+            <div className="detail-followup-actions">
+              {application.followUpDate ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    onClick={handleMarkDone}
+                    disabled={savingFollowUp}
+                    title="Clear the follow-up date"
+                  >
+                    Mark done
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    onClick={openReschedule}
+                    disabled={savingFollowUp}
+                    aria-expanded={rescheduleOpen}
+                  >
+                    Reschedule
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-xs"
+                  onClick={openReschedule}
+                  disabled={savingFollowUp}
+                  aria-expanded={rescheduleOpen}
+                >
+                  Set follow-up
+                </button>
+              )}
+            </div>
+            {rescheduleOpen && (
+              <div className="reschedule-pop reschedule-pop-inline" role="group" aria-label="Reschedule follow-up">
+                <input
+                  type="date"
+                  value={rescheduleDate}
+                  onChange={(event) => setRescheduleDate(event.target.value)}
+                  aria-label="New follow-up date"
+                  disabled={savingFollowUp}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-xs"
+                  onClick={handleReschedule}
+                  disabled={savingFollowUp || !rescheduleDate}
+                >
+                  {savingFollowUp ? 'Saving...' : 'Save date'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => setRescheduleOpen(false)}
+                  disabled={savingFollowUp}
+                >
+                  Cancel
+                </button>
+              </div>
             )}
           </DetailItem>
           <DetailItem label="Source URL">
@@ -240,11 +475,49 @@ export default function ApplicationDetails() {
       <section className="card">
         <div className="card-header">
           <h3>Personal notes</h3>
+          {!editingNotes && (
+            <button type="button" className="btn btn-ghost btn-xs" onClick={startNotesEdit}>
+              <PencilIcon size={14} />
+              {application.notes ? 'Edit notes' : 'Add notes'}
+            </button>
+          )}
         </div>
-        {application.notes ? (
+        {editingNotes ? (
+          <div className="notes-editor">
+            <label className="sr-only" htmlFor="detail-notes">
+              Personal notes
+            </label>
+            <textarea
+              id="detail-notes"
+              rows={4}
+              value={notesDraft}
+              onChange={(event) => setNotesDraft(event.target.value)}
+              placeholder="Recruiter name, interview rounds, reminders..."
+              disabled={savingNotes}
+            />
+            <div className="notes-editor-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleSaveNotes}
+                disabled={savingNotes}
+              >
+                {savingNotes ? 'Saving...' : 'Save notes'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setEditingNotes(false)}
+                disabled={savingNotes}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : application.notes ? (
           <p className="pre-wrap">{application.notes}</p>
         ) : (
-          <p className="muted">No notes yet. Use Edit to add reminders or interview details.</p>
+          <p className="muted">No notes yet. Add reminders or interview details.</p>
         )}
       </section>
 

@@ -179,6 +179,8 @@ More details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `jobDescription` | String | optional, max 5000 |
 | `sourceUrl` | String | optional, must be valid http(s) URL |
 | `salary` | String | optional, max 100 |
+| `salaryCurrency` | String | optional: `INR`, `USD`, `EUR`, `GBP` (empty string when not set) |
+| `salaryPeriod` | String | optional: `per month`, `per year`, `LPA` (empty string when not set) |
 | `applicationDate` | Date | required, stored as UTC midnight of the date |
 | `status` | String | enum: Wishlist, Applied, Assessment, Interview, Offer, Rejected, Withdrawn (default Applied) |
 | `followUpDate` | Date | optional (null when not set), stored as UTC midnight |
@@ -208,17 +210,19 @@ Base URL: `/api`. All responses use `{ "success": boolean, "message": string, "d
 | POST | `/api/auth/change-password` | Yes | Change password, or set a first password for a Google account |
 | DELETE | `/api/auth/account` | Yes | Delete the account and all of its applications |
 | POST | `/api/auth/forgot-password` | No | Validate a password reset request (no mailer is configured yet) |
+| GET | `/api/auth/providers` | No | Public sign-in provider status (`{ "google": boolean }`) |
 | GET | `/api/auth/google` | No | Start Google OAuth 2.0 sign-in (redirects to Google) |
 | GET | `/api/auth/google/callback` | No | Google OAuth callback; sets the JWT cookie and redirects to the app |
-| GET | `/api/applications` | Yes | List with search, filters, sort, pagination |
+| GET | `/api/applications` | Yes | List with search, filters, sort, pagination, timezone-aware follow-up filter (`tz`) |
 | POST | `/api/applications` | Yes | Create application |
 | GET | `/api/applications/:id` | Yes | Get one application (owner only) |
 | PATCH | `/api/applications/:id` | Yes | Update application (owner only) |
 | DELETE | `/api/applications/:id` | Yes | Delete application (owner only) |
 | GET | `/api/applications/export` | Yes | Download all own applications as CSV |
 | POST | `/api/applications/import` | Yes | Import applications from CSV text (max 1000 rows) |
-| GET | `/api/applications/:id/calendar` | Yes | Download an `.ics` calendar file for the follow-up (owner only) |
-| GET | `/api/dashboard/summary` | Yes | Aggregated dashboard stats and lists |
+| GET | `/api/applications/:id/calendar` | Yes | Download an `.ics` calendar file for the follow-up (owner only; optional `tz`) |
+| GET | `/api/dashboard/summary` | Yes | Aggregated dashboard stats and lists (optional `tz`) |
+| GET | `/api/dashboard/follow-up-count` | Yes | Count of overdue and due-today follow-ups for the sidebar badge (optional `tz`) |
 
 Full request/response documentation: [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md).
 
@@ -408,15 +412,15 @@ npm run test:e2e      # Playwright browser end-to-end test
   It uses the Google Chrome installed on the machine (`channel: 'chrome'`), so no browser download
   is needed. It does not touch the development server or the `applyflow` database.
 
-**Last actual results (December 20, 2026):**
+**Last actual results (December 21, 2026):**
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests | `npm run test:server` | **55 passed** (8 files) |
+| Backend tests | `npm run test:server` | **71 passed** (10 files) |
 | Frontend tests | `npm run test:client` | **34 passed** (7 files) |
 | End-to-end test | `npm run test:e2e` | **1 passed** (register → add → edit → follow-up → .ics → CSV → delete → sign out everywhere) |
 | ESLint | `npm run lint` | **0 errors, 0 warnings** |
-| Production build | `npm run build` | **Built successfully** (entry chunk 242 kB / 81.66 kB gzip; Dashboard chunk 414 kB loaded on demand) |
+| Production build | `npm run build` | **Built successfully** (entry chunk 249 kB / 83.63 kB gzip; Dashboard chunk 420 kB loaded on demand) |
 | Manual E2E workflow | see [docs/TESTING.md](docs/TESTING.md) | 17 steps verified in a real browser |
 
 Full test report, security scenario results, manual workflow observations and bugs found/fixed:
@@ -452,16 +456,16 @@ Update this table and the Code0 report with the real outputs after each activity
 - Rate limiting uses a MongoDB collection with a TTL index, so it is shared by server processes
   that use the same database and survives restarts. The limiters are skipped in the test
   environment, and multi-instance behaviour was not load-tested.
-- Follow-up "today" comparisons use the UTC calendar day, so users far from UTC may see a
-  follow-up change state up to a few hours before or after their local midnight. The optional
-  follow-up time is a clock time in the user's own timezone (the calendar event uses a floating
-  local time, not a fixed timezone).
+- Follow-up "today" comparisons use the profile timezone (`user.timezone`, falling back to the
+  browser timezone). When no timezone is sent, the API keeps the UTC calendar day. The optional
+  follow-up time is a clock time in the user's own timezone; the `.ics` download converts a timed
+  event to UTC when a `tz` is supplied and stays floating when no `tz` is sent.
 - CSV import has no preview or duplicate detection: every import creates new applications. Limits
   are 500 KB and 1000 data rows per import.
 - Search uses case-insensitive regex matching on company and role; it does not cover notes or
   descriptions, and there is no fuzzy search.
-- The first page load is now small (entry chunk about 242 kB, 81.66 kB gzipped). The Dashboard
-  page adds a 414 kB (113.82 kB gzipped) chunk with Recharts when it is opened for the first time.
+- The first page load is now small (entry chunk about 249 kB, 83.63 kB gzipped). The Dashboard
+  page adds a 420 kB (115.54 kB gzipped) chunk with Recharts when it is opened for the first time.
 - The automated browser E2E suite has one Playwright test for the main workflow. It uses the
   installed Google Chrome and was run locally, not in CI. Mobile layouts, error paths and
   multi-user isolation are covered by unit and API tests instead.

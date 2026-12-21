@@ -155,6 +155,15 @@ export async function forgotPassword(req, res) {
   });
 }
 
+/** Public: tells the client which sign-in methods are set up on this server. */
+export function authProviders(_req, res) {
+  return res.status(200).json({
+    success: true,
+    message: 'Auth providers fetched successfully',
+    data: { google: isGoogleOAuthConfigured() },
+  });
+}
+
 /**
  * Starts Google OAuth 2.0. Stores a random state value in an HTTP-only cookie
  * to protect the callback against cross-site request forgery.

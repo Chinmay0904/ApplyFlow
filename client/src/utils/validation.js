@@ -1,4 +1,10 @@
-import { APPLICATION_STATUSES, JOB_TYPES, WORK_MODES } from './constants.js';
+import {
+  APPLICATION_STATUSES,
+  JOB_TYPES,
+  SALARY_CURRENCIES,
+  SALARY_PERIODS,
+  WORK_MODES,
+} from './constants.js';
 import { isValidDateOnly, todayUTC } from './dateUtils.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -62,6 +68,8 @@ export function emptyApplicationForm() {
     workMode: 'Remote',
     location: '',
     salary: '',
+    salaryCurrency: 'INR',
+    salaryPeriod: '',
     applicationDate: todayUTC(),
     status: 'Applied',
     followUpDate: '',
@@ -128,6 +136,17 @@ export function validateApplicationForm(values) {
     errors.salary = 'Salary must be at most 100 characters';
   }
 
+  if (
+    values.salaryCurrency &&
+    !SALARY_CURRENCIES.some((option) => option.value === values.salaryCurrency)
+  ) {
+    errors.salaryCurrency = 'Select a valid currency';
+  }
+
+  if (values.salaryPeriod && !SALARY_PERIODS.some((option) => option.value === values.salaryPeriod)) {
+    errors.salaryPeriod = 'Select a valid pay period';
+  }
+
   if (values.location && values.location.trim().length > 120) {
     errors.location = 'Location must be at most 120 characters';
   }
@@ -155,6 +174,8 @@ export function applicationToFormValues(application) {
     workMode: application.workMode || base.workMode,
     location: application.location || '',
     salary: application.salary || '',
+    salaryCurrency: application.salaryCurrency || base.salaryCurrency,
+    salaryPeriod: application.salaryPeriod || '',
     applicationDate: application.applicationDate ? application.applicationDate.slice(0, 10) : base.applicationDate,
     status: application.status || base.status,
     followUpDate: application.followUpDate ? application.followUpDate.slice(0, 10) : '',
@@ -174,6 +195,8 @@ export function formValuesToPayload(values) {
     workMode: values.workMode,
     location: values.location.trim(),
     salary: values.salary.trim(),
+    salaryCurrency: values.salary.trim() ? values.salaryCurrency || '' : '',
+    salaryPeriod: values.salary.trim() ? values.salaryPeriod || '' : '',
     applicationDate: values.applicationDate,
     status: values.status,
     followUpDate: values.followUpDate || null,

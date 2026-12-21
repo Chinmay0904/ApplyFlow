@@ -13,27 +13,42 @@ import ConfirmDialog from '../components/common/ConfirmDialog.jsx';
 import {
   BriefcaseIcon,
   DownloadIcon,
-  PlusIcon,
   SearchIcon,
   UploadIcon,
 } from '../components/common/Icons.jsx';
-import { APPLICATION_STATUSES, JOB_TYPES, PAGE_SIZE, SORT_OPTIONS } from '../utils/constants.js';
+import {
+  APPLICATION_STATUSES,
+  JOB_TYPES,
+  PAGE_SIZE,
+  PAGE_SIZE_OPTIONS,
+  SORT_OPTIONS,
+  WORK_MODES,
+} from '../utils/constants.js';
 import { todayUTC } from '../utils/dateUtils.js';
 import { saveBlob } from '../utils/download.js';
 
-const DEFAULT_FILTERS = { status: '', jobType: '', sort: 'newest', page: 1 };
+const DEFAULT_FILTERS = { status: '', jobType: '', workMode: '', sort: 'newest', page: 1, limit: PAGE_SIZE };
+
+const SAMPLE_CSV = [
+  'companyName,jobRole,jobType,workMode,location,applicationDate,status,sourceUrl,salary,followUpDate,followUpTime,notes,jobDescription',
+  'Acme Corp,Frontend Intern,Internship,Remote,Bengaluru,2026-12-20,Applied,https://acme.example/careers,25000,2026-12-27,10:00,Referred by senior,React internship role',
+].join('\n');
 
 /** Read list filters from the URL so they survive refresh and Back navigation. */
 function readFilters(searchParams) {
   const status = searchParams.get('status') || '';
   const jobType = searchParams.get('jobType') || '';
+  const workMode = searchParams.get('workMode') || '';
   const sort = searchParams.get('sort') || 'newest';
   const page = Number.parseInt(searchParams.get('page') || '1', 10);
+  const limit = Number.parseInt(searchParams.get('limit') || String(PAGE_SIZE), 10);
   return {
     status: APPLICATION_STATUSES.includes(status) ? status : '',
     jobType: JOB_TYPES.includes(jobType) ? jobType : '',
+    workMode: WORK_MODES.includes(workMode) ? workMode : '',
     sort: SORT_OPTIONS.some((option) => option.value === sort) ? sort : 'newest',
     page: Number.isInteger(page) && page > 0 ? page : 1,
+    limit: PAGE_SIZE_OPTIONS.includes(limit) ? limit : PAGE_SIZE,
   };
 }
 
@@ -55,6 +70,7 @@ export default function Applications() {
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [csvHelpOpen, setCsvHelpOpen] = useState(false);
   const fileInputRef = useRef(null);
   const requestId = useRef(0);
 
@@ -72,14 +88,16 @@ export default function Applications() {
     setFilters((current) => (current.page === 1 ? current : { ...current, page: 1 }));
   }, [appliedSearch]);
 
-  // Keep the URL in sync with the applied search, filters, sort and page.
+  // Keep the URL in sync with the applied search, filters, sort, page and page size.
   useEffect(() => {
     const next = new URLSearchParams();
     if (appliedSearch) next.set('search', appliedSearch);
     if (filters.status) next.set('status', filters.status);
     if (filters.jobType) next.set('jobType', filters.jobType);
+    if (filters.workMode) next.set('workMode', filters.workMode);
     if (filters.sort !== 'newest') next.set('sort', filters.sort);
     if (filters.page > 1) next.set('page', String(filters.page));
+    if (filters.limit !== PAGE_SIZE) next.set('limit', String(filters.limit));
     setSearchParams(next, { replace: true });
   }, [appliedSearch, filters, setSearchParams]);
 
@@ -90,12 +108,13 @@ export default function Applications() {
     try {
       const params = {
         page: filters.page,
-        limit: PAGE_SIZE,
+        limit: filters.limit,
         sort: filters.sort,
       };
       if (appliedSearch) params.search = appliedSearch;
       if (filters.status) params.status = filters.status;
       if (filters.jobType) params.jobType = filters.jobType;
+      if (filters.workMode) params.workMode = filters.workMode;
 
       const result = await applicationApi.list(params);
       if (id === requestId.current) setData(result);
@@ -104,13 +123,23 @@ export default function Applications() {
     } finally {
       if (id === requestId.current) setLoading(false);
     }
-  }, [appliedSearch, filters.page, filters.sort, filters.status, filters.jobType]);
+  }, [
+    appliedSearch,
+    filters.page,
+    filters.limit,
+    filters.sort,
+    filters.status,
+    filters.jobType,
+    filters.workMode,
+  ]);
 
   useEffect(() => {
     fetchApplications();
   }, [fetchApplications]);
 
-  const hasActiveFilters = Boolean(appliedSearch || filters.status || filters.jobType);
+  const hasActiveFilters = Boolean(
+    appliedSearch || filters.status || filters.jobType || filters.workMode
+  );
 
   const clearFilters = () => {
     setSearchInput('');
@@ -152,6 +181,10 @@ export default function Applications() {
     }
   };
 
+  const handleDownloadSample = () => {
+    saveBlob(new Blob([SAMPLE_CSV], { type: 'text/csv;charset=utf-8' }), 'applyflow-sample.csv');
+  };
+
   const handleImportFile = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -175,7 +208,9 @@ export default function Applications() {
       if (imported > 0) {
         const skippedText =
           skipped > 0 && firstError
-            ? ` Skipped ${skipped}. Row ${firstError.row}: ${firstError.message}`
+            ? ` Skipped ${skipped}. Row ${firstError.row}: ${firstError.message}${
+                skipped > 1 ? ` (+${skipped - 1} more)` : ''
+              }`
             : '';
         setNotice(`Imported ${imported} of ${totalRows} applications.${skippedText}`);
         // Show the full list again so the imported rows are visible.
@@ -183,7 +218,11 @@ export default function Applications() {
         setFilters({ ...DEFAULT_FILTERS });
         await fetchApplications();
       } else {
-        const reason = firstError ? ` Row ${firstError.row}: ${firstError.message}` : '';
+        const reason = firstError
+          ? ` Row ${firstError.row}: ${firstError.message}${
+              errors.length > 1 ? ` (+${errors.length - 1} more)` : ''
+            }`
+          : '';
         setActionError(`No applications were imported.${reason}`);
       }
     } catch (err) {
@@ -234,12 +273,44 @@ export default function Applications() {
             onChange={handleImportFile}
             tabIndex={-1}
           />
-          <Link to="/applications/new" className="btn btn-primary">
-            <PlusIcon size={16} />
-            Add Application
-          </Link>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setCsvHelpOpen((open) => !open)}
+            aria-expanded={csvHelpOpen}
+          >
+            CSV format
+          </button>
         </div>
       </div>
+
+      {csvHelpOpen && (
+        <div className="card csv-help">
+          <div className="csv-help-text">
+            <strong>CSV import format</strong>
+            <p>
+              Row 1 must be a header. Required columns: <code>companyName</code>,{' '}
+              <code>jobRole</code>, <code>jobType</code>, <code>workMode</code>,{' '}
+              <code>applicationDate</code> (YYYY-MM-DD). Optional columns: location, sourceUrl,
+              salary, status, followUpDate, followUpTime (HH:mm), notes, jobDescription. Bad rows
+              are skipped and reported by row number.
+            </p>
+          </div>
+          <div className="csv-help-actions">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleDownloadSample}>
+              <DownloadIcon size={15} />
+              Download sample CSV
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setCsvHelpOpen(false)}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       {notice && (
         <Notice type="success" onClose={() => setNotice('')}>
@@ -259,6 +330,10 @@ export default function Applications() {
         onStatusChange={(value) => setFilters((current) => ({ ...current, status: value, page: 1 }))}
         jobType={filters.jobType}
         onJobTypeChange={(value) => setFilters((current) => ({ ...current, jobType: value, page: 1 }))}
+        workMode={filters.workMode}
+        onWorkModeChange={(value) =>
+          setFilters((current) => ({ ...current, workMode: value, page: 1 }))
+        }
         sort={filters.sort}
         onSortChange={(value) => setFilters((current) => ({ ...current, sort: value, page: 1 }))}
         onClear={clearFilters}
@@ -311,6 +386,9 @@ export default function Applications() {
               page={pagination.page}
               totalPages={pagination.totalPages}
               onChange={(page) => setFilters((current) => ({ ...current, page }))}
+              pageSize={filters.limit}
+              pageSizeOptions={PAGE_SIZE_OPTIONS}
+              onPageSizeChange={(limit) => setFilters((current) => ({ ...current, limit, page: 1 }))}
             />
           </>
         )}
