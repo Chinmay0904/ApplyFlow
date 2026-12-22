@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import Application from '../src/models/Application.js';
 import User from '../src/models/User.js';
 import { api, registerAndLogin, validUser, applicationPayload } from './helpers.js';
-import { loginWithGoogle } from '../src/services/googleOAuthService.js';
 
 describe('Profile, password and account', () => {
   it('returns profile defaults for a new user', async () => {
@@ -107,18 +106,15 @@ describe('Profile, password and account', () => {
     expect(short.status).toBe(400);
   });
 
-  it('lets a Google-only user set a password without a current password', async () => {
-    const googleProfile = {
-      googleId: 'google-set-pass',
-      email: 'google.pass@example.com',
-      emailVerified: true,
-      name: 'Google Pass',
-      avatarUrl: '',
-    };
-    await loginWithGoogle(googleProfile);
-    const user = await User.findOne({ email: googleProfile.email });
+  it('lets a legacy account without a password set one without a current password', async () => {
+    const user = await User.create({
+      name: 'Legacy User',
+      email: 'legacy.pass@example.com',
+      provider: 'google',
+      googleId: 'legacy-set-pass',
+    });
 
-    // Simulate a session for the Google user with a valid token cookie.
+    // Simulate a session for the legacy user with a valid token cookie.
     const { signToken } = await import('../src/services/authService.js');
     const agent = api();
     const token = signToken(user.id, user.tokenVersion || 0);
@@ -132,7 +128,7 @@ describe('Profile, password and account', () => {
 
     const login = await api()
       .post('/api/auth/login')
-      .send({ email: googleProfile.email, password: 'GooglePass123' });
+      .send({ email: 'legacy.pass@example.com', password: 'GooglePass123' });
     expect(login.status).toBe(200);
   });
 

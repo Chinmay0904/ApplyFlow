@@ -9,6 +9,7 @@ import { getDbState } from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import applicationRoutes from './routes/applicationRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
+import resourceRoutes from './routes/resourceRoutes.js';
 import { apiLimiter } from './middleware/rateLimiter.js';
 import { errorMiddleware } from './middleware/errorMiddleware.js';
 import { notFoundMiddleware } from './middleware/notFoundMiddleware.js';
@@ -65,6 +66,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/resources', resourceRoutes);
 
 // Unknown API routes return JSON 404, never the React app.
 app.use('/api', notFoundMiddleware);

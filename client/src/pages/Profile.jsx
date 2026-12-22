@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import applicationApi from '../api/applicationApi.js';
-import authApi from '../api/authApi.js';
 import dashboardApi from '../api/dashboardApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Notice from '../components/common/Notice.jsx';
 import ConfirmDialog from '../components/common/ConfirmDialog.jsx';
 import { getInitials } from '../components/layout/Topbar.jsx';
 import {
-  CheckCircleIcon,
   DevicesIcon,
   DownloadIcon,
-  GoogleIcon,
   LockIcon,
   TrashIcon,
 } from '../components/common/Icons.jsx';
@@ -122,9 +119,6 @@ export default function Profile() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [googleEnabled, setGoogleEnabled] = useState(true);
-
-  const googleConnected = user.provider === 'google' || user.provider === 'both';
   const hasLocalPassword = user.provider !== 'google';
   const timezoneOptions = getTimezoneOptions(profileForm.timezone || user.timezone);
 
@@ -138,19 +132,6 @@ export default function Profile() {
       .catch(() => {
         if (active) setSummary(null);
       });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Disable Connect Google with a clear note when the server has no Google OAuth setup.
-  useEffect(() => {
-    let active = true;
-    Promise.resolve(authApi.getAuthProviders?.())
-      .then((response) => {
-        if (active && response?.data) setGoogleEnabled(response.data.google !== false);
-      })
-      .catch(() => {});
     return () => {
       active = false;
     };
@@ -353,17 +334,12 @@ export default function Profile() {
             )}
           </span>
           <div className="profile-hero-info">
-            <div className="profile-hero-row">
-              <h3>{user.name}</h3>
-              <span className={`provider-badge ${googleConnected ? 'provider-google' : 'provider-local'}`}>
-                {googleConnected ? 'Google Connected' : 'Email & Password'}
-              </span>
-            </div>
+            <h3>{user.name}</h3>
             <p className="profile-email">{user.email}</p>
             <p className="muted small">Member since {formatDate(user.createdAt)}</p>
 
             {user.avatarUrl ? (
-              <p className="muted small">Your Google profile photo is used as your avatar.</p>
+              <p className="muted small">Your profile photo is used as your avatar.</p>
             ) : (
               <div className="avatar-colors" role="group" aria-label="Avatar colour">
                 <span className="avatar-colors-label">Avatar colour</span>
@@ -471,48 +447,6 @@ export default function Profile() {
           </form>
         </section>
 
-        <section className="card">
-          <div className="card-header">
-            <div>
-              <h3>Connected accounts</h3>
-              <span className="card-sub">Sign-in methods linked to your account</span>
-            </div>
-          </div>
-          <div className="connected-row">
-            <span className="connected-icon" aria-hidden="true">
-              <GoogleIcon size={19} />
-            </span>
-            <div className="connected-info">
-              <strong>Google</strong>
-              <small>
-                {googleConnected
-                  ? 'Connected. You can sign in with your Google account.'
-                  : googleEnabled
-                    ? 'Not connected yet. Link it to sign in with Google.'
-                    : 'Google sign-in is not set up on this server yet.'}
-              </small>
-            </div>
-            {googleConnected ? (
-              <span className="provider-badge provider-google">
-                <CheckCircleIcon size={13} />
-                Connected
-              </span>
-            ) : googleEnabled ? (
-              <a href="/api/auth/google?from=login" className="btn btn-secondary btn-sm">
-                Connect Google
-              </a>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled
-                title="Google sign-in is not set up on this server yet"
-              >
-                Connect Google
-              </button>
-            )}
-          </div>
-        </section>
       </div>
 
       <section id="security" className="card profile-section">
@@ -527,11 +461,11 @@ export default function Profile() {
           <div className="security-block">
             <h4 className="security-title">
               <LockIcon size={16} />
-              {hasLocalPassword ? 'Change password' : 'Signed in with Google'}
+              {hasLocalPassword ? 'Change password' : 'Set a password'}
             </h4>
             {!hasLocalPassword && (
               <p className="muted small">
-                You sign in with Google. Add a password to also sign in with your email address.
+                Add a password to sign in with your email address as well.
               </p>
             )}
             <form onSubmit={handlePasswordSave} noValidate>

@@ -69,6 +69,12 @@ solves this by providing one centralized platform to manage the entire job appli
 - Optional 24-hour follow-up time (for example an interview at 14:30).
 - Closed applications (Rejected, Withdrawn) are excluded from follow-up lists.
 
+**Workspace tabs**
+- Pipeline Board, Analytics, Calendar, Companies, and Resumes & Links are available from the sidebar.
+- Resume versions and quick links persist in MongoDB through owner-scoped resource APIs.
+- Application details include a persisted activity timeline for creation and edits.
+- Password reset uses a one-use 30-minute token and SMTP when configured.
+
 **Security**
 - Helmet security headers, CORS with credentials allow-list.
 - Authentication rate limiting (HTTP 429 after repeated attempts). Counters are stored in
@@ -134,7 +140,7 @@ ApplyFlow/
 │   │   ├── utils/           asyncHandler, AppError, dateUtils, constants, csv, ics
 │   │   ├── app.js           Express app (middleware + routes)
 │   │   └── server.js        Startup, DB connection, graceful shutdown
-│   ├── tests/               Vitest + Supertest backend tests (8 files)
+│   ├── tests/               Vitest + Supertest backend tests (10 files)
 │   └── .env.example
 ├── e2e/                     Playwright end-to-end test + database teardown
 ├── playwright.config.js     E2E config: own API (5001), Vite (5174), database applyflow_e2e
@@ -186,6 +192,7 @@ More details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `followUpDate` | Date | optional (null when not set), stored as UTC midnight |
 | `followUpTime` | String | optional `HH:mm` (24-hour, for example `14:30`), null when not set |
 | `notes` | String | optional, max 5000 |
+| `activityLog` | Array | defaults to `[]`; creation/status/follow-up/notes/details events |
 | `createdAt`, `updatedAt` | Date | timestamps |
 
 **Indexes:** `{ user, createdAt }`, `{ user, status }`, `{ user, followUpDate }`, `{ user, applicationDate }`.
@@ -207,12 +214,10 @@ Base URL: `/api`. All responses use `{ "success": boolean, "message": string, "d
 | POST | `/api/auth/logout-all` | Yes | Revoke all existing tokens (sign out everywhere) and clear the cookie |
 | GET | `/api/auth/me` | Yes | Current user |
 | PATCH | `/api/auth/profile` | Yes | Update name, currency, timezone or avatar colour |
-| POST | `/api/auth/change-password` | Yes | Change password, or set a first password for a Google account |
-| DELETE | `/api/auth/account` | Yes | Delete the account and all of its applications |
-| POST | `/api/auth/forgot-password` | No | Validate a password reset request (no mailer is configured yet) |
-| GET | `/api/auth/providers` | No | Public sign-in provider status (`{ "google": boolean }`) |
-| GET | `/api/auth/google` | No | Start Google OAuth 2.0 sign-in (redirects to Google) |
-| GET | `/api/auth/google/callback` | No | Google OAuth callback; sets the JWT cookie and redirects to the app |
+| POST | `/api/auth/change-password` | Yes | Change password, or set a first password for a legacy passwordless account |
+| DELETE | `/api/auth/account` | Yes | Delete the account and all of its applications and saved resources |
+| POST | `/api/auth/forgot-password` | No | Request a single-use password reset email (generic response) |
+| POST | `/api/auth/reset-password` | No | Consume a reset token, set a new password and revoke old sessions |
 | GET | `/api/applications` | Yes | List with search, filters, sort, pagination, timezone-aware follow-up filter (`tz`) |
 | POST | `/api/applications` | Yes | Create application |
 | GET | `/api/applications/:id` | Yes | Get one application (owner only) |
@@ -223,6 +228,10 @@ Base URL: `/api`. All responses use `{ "success": boolean, "message": string, "d
 | GET | `/api/applications/:id/calendar` | Yes | Download an `.ics` calendar file for the follow-up (owner only; optional `tz`) |
 | GET | `/api/dashboard/summary` | Yes | Aggregated dashboard stats and lists (optional `tz`) |
 | GET | `/api/dashboard/follow-up-count` | Yes | Count of overdue and due-today follow-ups for the sidebar badge (optional `tz`) |
+| GET | `/api/resources` | Yes | List saved resume versions and quick links (owner only) |
+| POST | `/api/resources` | Yes | Save a resume version (`kind: "resume"`) or quick link (`kind: "link"`) |
+| PATCH | `/api/resources/:id` | Yes | Update a saved resource (owner only) |
+| DELETE | `/api/resources/:id` | Yes | Delete a saved resource (owner only) |
 
 Full request/response documentation: [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md).
 
@@ -304,11 +313,14 @@ Edit `server/.env` and fill in the values (see the next section).
 | `JWT_SECRET` | Yes | 48+ random characters | Signing secret for JWT cookies (min 16 chars) |
 | `NODE_ENV` | No (default `development`) | `development` / `production` | Enables secure cookies and disables stack traces in production |
 | `CLIENT_ORIGIN` | No | `http://localhost:5173,http://127.0.0.1:5173` | Comma separated CORS allow-list for dev |
+| `CLIENT_URL` | No (default `http://localhost:5173`) | `https://applyflow.example.com` | Base URL used in password reset links |
+| `SMTP_HOST` | No | `smtp.example.com` | SMTP host; leave blank to log reset links in development |
+| `SMTP_PORT` | No (default `587`) | `587` | SMTP port (465 uses TLS) |
+| `SMTP_USER` | No | `no-reply@example.com` | SMTP username |
+| `SMTP_PASS` | No | — | SMTP password or app password |
+| `EMAIL_FROM` | No | `ApplyFlow <no-reply@example.com>` | Sender address for reset mail |
 | `JWT_EXPIRES_IN` | No (default `7d`) | `7d` | Token lifetime |
 | `COOKIE_NAME` | No (default `token`) | `token` | Name of the auth cookie |
-| `GOOGLE_CLIENT_ID` | No (Google sign-in off when empty) | `1234.apps.googleusercontent.com` | OAuth 2.0 Web client ID from Google Cloud Console |
-| `GOOGLE_CLIENT_SECRET` | No (Google sign-in off when empty) | `GOCSPX-...` | OAuth 2.0 Web client secret |
-| `GOOGLE_CALLBACK_URL` | No (default `http://localhost:5000/api/auth/google/callback`) | `http://localhost:5000/api/auth/google/callback` | Must match the Authorized redirect URI in Google Cloud Console exactly |
 | `MONGODB_URI_TEST` | No | `mongodb://127.0.0.1:27017/applyflow_test` | Separate test database used by the test suite |
 
 Environment variables are validated at startup with Zod (`server/src/config/env.js`). Missing or
@@ -323,37 +335,10 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 The frontend needs no configuration for local development (Vite proxies `/api` to port 5000).
 An optional `client/.env` can set `VITE_API_URL` if the API is hosted on another origin.
 
-**Google Sign-In setup (optional)**
-
-Google sign-in works on both `/login` and `/register` when these values are set. Without them
-the button redirects back with a clear "not set up" message.
-
-1. Open <https://console.cloud.google.com/> and create or select a project.
-2. Go to **APIs & Services → OAuth consent screen**, choose **External**, fill the app name and
-   support email, and add your Google account under **Test users** while the app is in testing.
-3. Go to **APIs & Services → Credentials → Create credentials → OAuth client ID**, choose
-   **Web application**.
-4. Add **Authorized JavaScript origins**: `http://localhost:5173` and `http://127.0.0.1:5173`.
-5. Add **Authorized redirect URI**: `http://localhost:5000/api/auth/google/callback`.
-6. Put the client ID and secret into `server/.env`:
-
-   ```env
-   GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
-   GOOGLE_CLIENT_SECRET=your-client-secret
-   GOOGLE_CALLBACK_URL=http://localhost:5000/api/auth/google/callback
-   ```
-
-7. Restart the API server. For production, add the HTTPS domain origin and a redirect URI such as
-   `https://your-domain.com/api/auth/google/callback`, and set `CLIENT_ORIGIN` to your public
-   frontend URL (its first entry is used for the redirect back to the app).
-
-How accounts are handled: a first Google login creates an account with `provider: "google"` and
-no local password (name, verified email and profile picture come from Google). A returning Google
-user logs straight in, and an empty avatar is filled from Google. If an email/password account
-already uses the same **verified** email, Google is linked to it (`provider: "both"`) and the
-password still works. Unverified Google emails and a second Google account for an already linked
-email are rejected. Existing users need no manual migration; their records default to
-`provider: "local"`.
+Authentication uses email and password (JWT in an HTTP-only cookie). Google OAuth is not
+implemented: there are no Google sign-in controls or OAuth routes. The legacy provider fields are
+retained for compatibility. A future OAuth implementation would need `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, and a callback such as `http://localhost:5000/api/auth/google/callback`.
 
 ## 11. Run Instructions
 

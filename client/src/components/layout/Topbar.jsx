@@ -17,6 +17,11 @@ export function getPageTitle(pathname) {
   if (/^\/applications\/[^/]+\/edit$/.test(pathname)) return 'Edit Application';
   if (/^\/applications\/[^/]+$/.test(pathname)) return 'Application Details';
   if (pathname === '/follow-ups') return 'Follow-ups';
+  if (pathname === '/board') return 'Pipeline Board';
+  if (pathname === '/analytics') return 'Analytics';
+  if (pathname === '/calendar') return 'Calendar';
+  if (pathname === '/companies') return 'Companies';
+  if (pathname === '/resources') return 'Resumes & Links';
   if (pathname === '/profile') return 'Profile & Settings';
   return 'ApplyFlow';
 }
@@ -89,6 +94,15 @@ export default function Topbar({ onMenuClick }) {
         >
           <MenuIcon size={20} />
         </button>
+        <Link
+          to="/dashboard"
+          className="topbar-brand"
+          title="Go to Dashboard"
+          aria-label="ApplyFlow - Go to Dashboard"
+        >
+          <span className="logo-mark logo-mark-sm">A</span>
+          <span>ApplyFlow</span>
+        </Link>
         <h1 className="topbar-title">{title}</h1>
       </div>
 

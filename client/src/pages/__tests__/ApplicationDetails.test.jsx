@@ -102,4 +102,19 @@ describe('ApplicationDetails follow-up time and calendar download', () => {
 
     expect(await screen.findByText('Could not download the calendar file.')).toBeInTheDocument();
   });
+
+  it('renders persisted activity entries and falls back for older records', async () => {
+    applicationApi.getById.mockResolvedValue({
+      ...baseApplication,
+      activityLog: [{ type: 'status_changed', message: 'Status changed from Applied to Interview', createdAt: '2026-12-02T10:00:00.000Z' }],
+    });
+    const view = renderDetails();
+    expect(await screen.findByRole('heading', { name: 'Activity Timeline' })).toBeInTheDocument();
+    expect(screen.getByText('Status changed from Applied to Interview')).toBeInTheDocument();
+
+    view.unmount();
+    applicationApi.getById.mockResolvedValue({ ...baseApplication, activityLog: [] });
+    renderDetails();
+    expect(await screen.findByText('Application created')).toBeInTheDocument();
+  });
 });

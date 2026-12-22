@@ -25,14 +25,13 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters long'),
   JWT_EXPIRES_IN: z.string().default('7d'),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173,http://127.0.0.1:5173'),
+  CLIENT_URL: z.string().url().default('http://localhost:5173'),
+  SMTP_HOST: z.string().default(''),
+  SMTP_PORT: z.preprocess((value) => (value === '' || value === undefined ? 587 : value), z.coerce.number().int().min(1).max(65535).default(587)),
+  SMTP_USER: z.string().default(''),
+  SMTP_PASS: z.string().default(''),
+  EMAIL_FROM: z.string().default(''),
   COOKIE_NAME: z.string().default('token'),
-  // Google OAuth 2.0. Leave empty to disable Google sign-in (the button then shows a clear note).
-  GOOGLE_CLIENT_ID: z.string().default(''),
-  GOOGLE_CLIENT_SECRET: z.string().default(''),
-  GOOGLE_CALLBACK_URL: z
-    .string()
-    .url('GOOGLE_CALLBACK_URL must be a full URL')
-    .default('http://localhost:5000/api/auth/google/callback'),
 });
 
 const parsed = envSchema.safeParse(process.env);

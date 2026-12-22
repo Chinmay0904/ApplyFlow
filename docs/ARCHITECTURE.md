@@ -42,7 +42,7 @@ In production Express serves both `/api/*` and the built React files from `clien
 | Controllers | `controllers/*.js` | Read request, call service, send consistent JSON or file response |
 | Services | `services/*.js` | Business logic: hashing, token signing/revocation, ownership-scoped queries, aggregation, CSV export/import |
 | Validators | `validators/*.js` | Zod schemas for registration, login, application create/update, CSV import and query params |
-| Models | `models/User.js`, `models/Application.js` | Mongoose schemas, enums, indexes, toJSON transforms |
+| Models | `models/User.js`, `models/Application.js`, `models/Resource.js` | Mongoose schemas, enums, indexes, activity history and toJSON transforms |
 | Utils | `utils/*.js` | `asyncHandler`, `AppError`, public application serializer, UTC date helpers, shared enums, CSV parser/writer (`csv.js`), iCalendar builder (`ics.js`) |
 
 **Why a services layer?** Controllers stay short and readable, and business rules (for example
@@ -71,6 +71,9 @@ In production Express serves both `/api/*` and the built React files from `clien
 - **Session revocation**: `authMiddleware` compares the `tv` claim with the user's stored
   `tokenVersion`. `POST /api/auth/logout-all` increments `tokenVersion`, so every token issued
   earlier stops working at once. Normal logout only clears the cookie.
+- **Password reset**: reset links use 32 bytes of crypto randomness. Only a SHA-256 digest and
+  30-minute expiry are stored. Successful use is single-use and increments `tokenVersion`.
+  SMTP delivery uses Nodemailer; in development without SMTP, the URL is logged for local testing.
 - **Cookie options**: `httpOnly: true`, `sameSite: 'lax'`, `path: '/'`, `maxAge: 7 days`,
   `secure: true` in production.
 - **Frontend**: tokens are never stored in `localStorage`. `AuthContext` calls `GET /api/auth/me`
@@ -186,6 +189,10 @@ Error:
 | 409 | Duplicate email |
 | 429 | Rate limit exceeded |
 | 503 | Database unavailable |
+
+Application documents include an optional `activityLog` array. Create and update operations append
+typed events in the service layer; old documents without the field remain valid and the UI shows a
+creation-date fallback.
 
 ## 11. Security measures
 

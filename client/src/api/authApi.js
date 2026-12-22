@@ -16,8 +16,8 @@ export const authApi = {
   forgotPassword(payload) {
     return axiosInstance.post('/auth/forgot-password', payload).then((response) => response.data);
   },
-  getAuthProviders() {
-    return axiosInstance.get('/auth/providers').then((response) => response.data);
+  resetPassword(payload) {
+    return axiosInstance.post('/auth/reset-password', payload).then((response) => response.data);
   },
   updateProfile(payload) {
     return axiosInstance.patch('/auth/profile', payload).then((response) => response.data);

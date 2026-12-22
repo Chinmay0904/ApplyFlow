@@ -29,6 +29,8 @@ describe('Applications CRUD', () => {
     const saved = await Application.findById(response.body.data._id);
     expect(saved).not.toBeNull();
     expect(String(saved.user)).toBe(user.id);
+    expect(response.body.data.activityLog).toHaveLength(1);
+    expect(response.body.data.activityLog[0]).toMatchObject({ type: 'created', message: 'Application created' });
   });
 
   it('validates required fields, enums, dates and URLs', async () => {
@@ -113,6 +115,22 @@ describe('Applications CRUD', () => {
       notes: 'Round 1 scheduled',
     });
     expect(response.body.data.followUpDate.slice(0, 10)).toBe('2026-12-20');
+  });
+
+  it('persists status, follow-up, notes, and detail edit events', async () => {
+    const { agent } = await registerAndLogin();
+    const created = await createApp(agent, { followUpDate: addDays(todayUTC(), 3) });
+    const id = created.body.data._id;
+    await agent.patch(`/api/applications/${id}`).send({ status: 'Interview' });
+    await agent.patch(`/api/applications/${id}`).send({ followUpDate: addDays(todayUTC(), 5) });
+    await agent.patch(`/api/applications/${id}`).send({ notes: 'Call recruiter' });
+    await agent.patch(`/api/applications/${id}`).send({ location: 'Remote' });
+    const details = await agent.get(`/api/applications/${id}`);
+
+    expect(details.status).toBe(200);
+    expect(details.body.data.activityLog.map((entry) => entry.type)).toEqual([
+      'created', 'status_changed', 'follow_up_updated', 'notes_updated', 'details_edited',
+    ]);
   });
 
   it('updates an application and validates the update payload', async () => {

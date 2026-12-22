@@ -1,4 +1,5 @@
-import { Outlet } from 'react-router-dom';
+import { Link, Outlet } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext.jsx';
 import {
   BriefcaseIcon,
   CalendarIcon,
@@ -31,6 +32,9 @@ const FEATURES = [
 ];
 
 export default function AuthLayout() {
+  const { user } = useAuth();
+  const homePath = user ? '/dashboard' : '/login';
+
   return (
     <div className="auth-page">
       <div className="auth-shell">
@@ -48,15 +52,19 @@ export default function AuthLayout() {
             </span>
           </div>
 
-          <div className="auth-logo">
+          <Link
+            to={homePath}
+            className="auth-logo auth-logo-link"
+            title={user ? 'Go to Dashboard' : 'ApplyFlow'}
+          >
             <span className="logo-mark">A</span>
             <span>ApplyFlow</span>
-          </div>
+          </Link>
           <span className="auth-eyebrow">Application tracker</span>
           <h1>Track every application. Never miss a follow-up.</h1>
           <p>
             ApplyFlow keeps your internships, interviews, assessments and deadlines in one clean
-            workspace so you always know the next step.
+            workspace.
           </p>
           <ul className="auth-points">
             {FEATURES.map((feature) => (
@@ -76,6 +84,19 @@ export default function AuthLayout() {
           </ul>
         </section>
         <section className="auth-card">
+          <div className="auth-mobile-head">
+            <Link
+              to={homePath}
+              className="auth-mobile-brand"
+              title={user ? 'Go to Dashboard' : 'ApplyFlow'}
+            >
+              <span className="logo-mark">A</span>
+              <span>
+                <strong>ApplyFlow</strong>
+                <small>Application tracker</small>
+              </span>
+            </Link>
+          </div>
           <Outlet />
         </section>
       </div>

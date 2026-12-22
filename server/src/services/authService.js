@@ -1,11 +1,76 @@
 import bcrypt from 'bcrypt';
+import { createHash, randomBytes } from 'node:crypto';
+import nodemailer from 'nodemailer';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import Application from '../models/Application.js';
+import Resource from '../models/Resource.js';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 
 const SALT_ROUNDS = 10;
+const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+
+function hashResetToken(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function smtpConfigured() {
+  return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS && env.EMAIL_FROM);
+}
+
+/** Create a single-use reset URL without revealing whether the email exists. */
+export async function requestPasswordReset(email) {
+  const user = await User.findOne({ email: email.trim().toLowerCase() });
+  if (!user || !smtpConfigured() && env.NODE_ENV === 'production') return;
+
+  const token = randomBytes(32).toString('hex');
+  user.passwordResetTokenHash = hashResetToken(token);
+  user.passwordResetExpiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+  await user.save();
+
+  const url = new URL('/reset-password', env.CLIENT_URL);
+  url.searchParams.set('token', token);
+  if (!smtpConfigured()) {
+    console.info(`[ApplyFlow] Password reset URL for ${user.email}: ${url.toString()}`);
+    return;
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host: env.SMTP_HOST,
+      port: env.SMTP_PORT,
+      secure: env.SMTP_PORT === 465,
+      auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
+    });
+    await transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to: user.email,
+      subject: 'Reset your ApplyFlow password',
+      text: `Use this link within 30 minutes to reset your password: ${url.toString()}\n\nIf you did not request this, you can ignore this email.`,
+      html: `<p>Use this link within 30 minutes to reset your password:</p><p><a href="${url.toString()}">Reset password</a></p><p>If you did not request this, you can ignore this email.</p>`,
+    });
+  } catch (error) {
+    console.error('[ApplyFlow] Password reset email could not be sent:', error.message);
+  }
+}
+
+/** Consume a valid reset token once and revoke all previously issued sessions. */
+export async function resetPassword(token, password) {
+  const tokenHash = hashResetToken(token);
+  const user = await User.findOne({
+    passwordResetTokenHash: tokenHash,
+    passwordResetExpiresAt: { $gt: new Date() },
+  }).select('+password +passwordResetTokenHash +passwordResetExpiresAt');
+  if (!user) throw new AppError(400, 'This password reset link is invalid or has expired.');
+
+  user.password = await bcrypt.hash(password, SALT_ROUNDS);
+  user.passwordResetTokenHash = null;
+  user.passwordResetExpiresAt = null;
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  await user.save();
+  return sanitizeUser(user);
+}
 
 export function sanitizeUser(user) {
   return {
@@ -66,7 +131,7 @@ export async function loginUser({ email, password }) {
   }
 
   if (!user.password) {
-    throw new AppError(401, 'This account uses Google sign-in. Use "Sign in with Google" instead.');
+    throw new AppError(401, 'Invalid email or password');
   }
 
   const isMatch = await bcrypt.compare(password, user.password);
@@ -143,7 +208,10 @@ export async function deleteAccount(userId) {
   if (!user) {
     throw new AppError(401, 'Account no longer exists. Please log in again.');
   }
-  await Application.deleteMany({ user: user._id });
+  await Promise.all([
+    Application.deleteMany({ user: user._id }),
+    Resource.deleteMany({ user: user._id }),
+  ]);
   await User.deleteOne({ _id: user._id });
   return sanitizeUser(user);
 }

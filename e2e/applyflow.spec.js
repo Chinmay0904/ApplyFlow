@@ -109,6 +109,41 @@ test('register, add, edit, follow-up, calendar, CSV and delete', async ({ page, 
   expect(ics).toMatch(/DTEND:\d{8}T153000Z/);
   expect(ics).toContain('END:VCALENDAR');
 
+  // 6b. New sidebar pages: board move, analytics, calendar, companies and resources.
+  await page.getByRole('link', { name: 'Pipeline Board' }).click();
+  await expect(page).toHaveURL(/\/board$/);
+  await page.getByLabel(`Move ${role} to status`).selectOption('Offer');
+  await expect(page.locator('.board-column', { hasText: 'Offer' })).toContainText(company);
+  await page.getByLabel(`Move ${role} to status`).selectOption('Interview');
+  await expect(page.locator('.board-column', { hasText: 'Interview' })).toContainText(company);
+
+  await page.getByRole('link', { name: 'Analytics' }).click();
+  await expect(page).toHaveURL(/\/analytics$/);
+  await expect(page.getByText('Response Rate', { exact: true })).toBeVisible();
+  await expect(page.locator('.chart-card').first()).toBeVisible();
+
+  await page.getByRole('link', { name: 'Calendar' }).click();
+  await expect(page).toHaveURL(/\/calendar$/);
+  await expect(page.getByRole('heading', { name: 'Upcoming agenda' })).toBeVisible();
+  await expect(page.getByText(company).first()).toBeVisible();
+
+  await page.getByRole('link', { name: 'Companies' }).click();
+  await expect(page).toHaveURL(/\/companies$/);
+  await expect(page.getByRole('heading', { name: company })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Resumes & Links' }).click();
+  await expect(page).toHaveURL(/\/resources$/);
+  await page.getByRole('button', { name: 'Add Link' }).click();
+  await page.getByLabel('Link name').fill('GitHub');
+  await page.getByLabel('Link type').selectOption('GitHub');
+  await page.getByLabel('Profile URL').fill('https://github.com/e2e-student');
+  await page.getByRole('button', { name: 'Save link' }).click();
+  await expect(page.getByText('Link saved.')).toBeVisible();
+  await expect(page.getByText('https://github.com/e2e-student')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete GitHub' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('Link saved.')).not.toBeVisible();
+
   // 7. Export all applications as CSV from the list page.
   await page.getByRole('link', { name: 'My Applications' }).click();
   await expect(page.getByText(company)).toBeVisible();
@@ -156,9 +191,7 @@ test('register, add, edit, follow-up, calendar, CSV and delete', async ({ page, 
   expect(tokenCookie).toBeTruthy();
 
   await page.goto('/profile');
-  // Google OAuth is not configured in the test server, so Connect Google is disabled with a note.
-  await expect(page.getByRole('button', { name: 'Connect Google' })).toBeDisabled();
-  await expect(page.getByText('Google sign-in is not set up on this server yet.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Profile & Settings' }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Sign out everywhere' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Sign out everywhere' }).click();
@@ -170,4 +203,49 @@ test('register, add, edit, follow-up, calendar, CSV and delete', async ({ page, 
   });
   expect(oldSession.status()).toBe(401);
   await api.dispose();
+});
+
+test('new workspace tabs refresh and navigate without overflow', async ({ page }) => {
+  const email = `routes.${Date.now()}@example.com`;
+  await page.goto('/register');
+  await page.getByLabel('Full name').fill('Route Check');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('Password123');
+  await page.locator('#confirmPassword').fill('Password123');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const routes = [
+    ['/board', 'Pipeline Board'], ['/analytics', 'Analytics'], ['/calendar', 'Calendar'],
+    ['/companies', 'Companies'], ['/resources', 'Resumes & Links'], ['/profile', 'Profile & Settings'],
+  ];
+  const assertNoOverflow = async () => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  };
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const [path, heading] of routes) {
+    await page.goto(path);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
+    await assertNoOverflow();
+    await page.locator('.sidebar').getByRole('link', { name: heading }).click();
+  }
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [path, heading] of routes) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
+    await assertNoOverflow();
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    await expect(page.locator('.sidebar')).toHaveClass(/is-open/);
+    await page.locator('.sidebar').getByRole('link', { name: heading }).click();
+    await expect(page.locator('.sidebar')).not.toHaveClass(/is-open/);
+  }
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.locator('.sidebar-logo-link').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
 });

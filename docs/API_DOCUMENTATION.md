@@ -2,6 +2,12 @@
 
 Base URL: `http://localhost:5000/api` (development) or `/api` on the same origin (production).
 
+SMTP password reset configuration uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`,
+`EMAIL_FROM`, and `CLIENT_URL` (the browser origin used in reset links). Google OAuth is not
+implemented; there are no Google OAuth API routes or active Google environment variables. A future
+implementation would need client ID/secret and a registered callback such as
+`http://localhost:5000/api/auth/google/callback`.
+
 ## Conventions
 
 - Request and response bodies are JSON.
@@ -147,7 +153,7 @@ Response `200`:
 
 Errors: `401` when not logged in or the token is invalid/expired.
 
-User object fields: `id`, `name`, `email`, `provider` (`local` | `google` | `both`), `avatarUrl`
+User object fields: `id`, `name`, `email`, `provider` (`local` | legacy values kept for old records), `avatarUrl`
 (string, empty when not set), `avatarColor` (`indigo` | `violet` | `emerald` | `amber` | `rose` | `sky`),
 `currency` (`INR` | `USD`), `timezone` (IANA name, empty means browser timezone), `createdAt`.
 
@@ -177,8 +183,8 @@ Request for an account with a local password:
 { "currentPassword": "Password123", "newPassword": "NewPassword456", "confirmPassword": "NewPassword456" }
 ```
 
-A Google-only account sets its first password with `newPassword` and `confirmPassword` (no
-`currentPassword`); `provider` then becomes `both`. The password is hashed with bcrypt, the token
+A legacy account without a password sets its first password with `newPassword` and
+`confirmPassword` (no `currentPassword`). The password is hashed with bcrypt, the token
 version is incremented (old sessions end) and a fresh cookie is set for the current device.
 
 Response `200` with the updated `user` object. Errors: `400` wrong current password, short or
@@ -186,8 +192,8 @@ mismatched new password, `401` not logged in.
 
 ### `DELETE /api/auth/account`
 
-Requires auth cookie. Permanently deletes the user record and every application that belongs to
-it, then clears the auth cookie. Other users' records are not touched.
+Requires auth cookie. Permanently deletes the user record, every application and every saved
+resource that belongs to it, then clears the auth cookie. Other users' records are not touched.
 
 Response `200`: `{ "success": true, "message": "Account deleted successfully", "data": {} }`.
 
@@ -206,62 +212,21 @@ an account exists):
 {
   "success": true,
   "message": "If an account exists for this email, password reset instructions will be sent.",
-  "data": { "mailerConfigured": false }
+  "data": {}
 }
 ```
 
-A mail service is not configured yet, so no email is sent and `mailerConfigured` is `false`. The
-`/forgot-password` page shows this as a clear note. Errors: `400` invalid email, `429` too many
-attempts.
+When an account exists, ApplyFlow stores only a SHA-256 token hash with a 30-minute expiry and
+sends a reset link through SMTP. If SMTP is not configured outside production, the reset URL is
+written to the server console for local testing. Production without SMTP returns the same generic
+response and does not expose a reset token. Errors: `400` invalid email, `429` too many attempts.
 
-### `GET /api/auth/providers`
+### `POST /api/auth/reset-password`
 
-Public. Reports which optional sign-in providers are configured on this server, so the login and
-register pages can disable the Google button with a friendly note instead of sending the user to
-a redirect error.
-
-Response `200`:
-
-```json
-{ "success": true, "message": "Auth providers fetched successfully", "data": { "google": false } }
-```
-
-`google` is `true` only when `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_CALLBACK_URL`
-are all set.
-
-### `GET /api/auth/google`
-
-Starts Google OAuth 2.0 (Authorization Code flow). Optional query: `from=login` (default) or
-`from=register`, used to return to the same page on error.
-
-- When `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` or `GOOGLE_CALLBACK_URL` is missing, the server
-  redirects to `<client>/<from>?oauthError=google_not_configured`.
-- Otherwise it stores a random `state` value in an HTTP-only cookie (`oauth_state`, 10 minutes,
-  path `/api/auth/google`) and redirects to Google with scope `openid email profile`.
-
-### `GET /api/auth/google/callback`
-
-Google redirects here with `code` and `state` (or `error=access_denied` when the user cancels).
-The server checks the state cookie, exchanges the code for tokens, verifies the Google ID token
-(signature, audience and expiry) and then:
-
-- creates a new account when the Google email is new (`provider: "google"`, no local password,
-  `avatarUrl` from the Google picture),
-- logs in a returning Google user and fills an empty `avatarUrl`,
-- links Google to an existing email/password account with the same verified email
-  (`provider: "both"`); unverified Google emails and a Google account that differs from the
-  already linked one are rejected.
-
-On success it sets the normal HTTP-only JWT cookie and redirects to `<client>/dashboard`. On any
-failure it redirects to `<client>/<from>?oauthError=<code>`:
-
-| Code | Meaning |
-|---|---|
-| `google_cancelled` | User cancelled the Google consent screen |
-| `google_not_configured` | Google env variables are missing on the server |
-| `google_state` | Missing or mismatched state (expired login attempt) |
-| `google_email_conflict` | Email is already linked to a different Google account |
-| `google_failed` | Token exchange or verification failed |
+Rate limited. Request: `{ "token": "...", "password": "NewPassword123", "confirmPassword": "NewPassword123" }`.
+The token is single-use; a successful reset hashes the new password, clears reset fields, and
+increments `tokenVersion` to revoke every existing session. Response `200` contains a generic
+success message. Invalid or expired tokens return `400`.
 
 ---
 
@@ -290,10 +255,18 @@ user's records. Request body fields other than the documented ones (for example 
   "followUpDate": "2026-12-24T00:00:00.000Z",
   "followUpTime": "14:30",
   "notes": "Referred by college senior.",
+  "activityLog": [
+    { "type": "created", "message": "Application created", "createdAt": "2026-12-20T09:31:12.000Z" }
+  ],
   "createdAt": "2026-12-20T09:31:12.000Z",
   "updatedAt": "2026-12-20T09:35:40.000Z"
 }
 ```
+
+`activityLog` defaults to an empty array for older documents. Entries use `created`,
+`status_changed`, `follow_up_updated`, `follow_up_completed`, `notes_updated`, or `details_edited`.
+`GET /api/applications/:id` returns the persisted history; the details page falls back to the
+application creation timestamp when an older record has no history.
 
 ### `POST /api/applications`
 
@@ -578,6 +551,53 @@ Response `200`:
 
 `total` is overdue + due today and counts open applications only (Rejected and Withdrawn are
 excluded). Errors: `400` invalid `tz`, `401`.
+
+---
+
+## Resumes & Links (Resources)
+
+All resource endpoints require the auth cookie. Every query is limited to the logged-in user's
+records. A resource is either a resume version (`kind: "resume"`) or a quick link
+(`kind: "link"`).
+
+### Resource object
+
+```json
+{
+  "_id": "6756a1f0c2b3d4e5f6a7b8c9",
+  "kind": "resume",
+  "label": "Backend Java Resume",
+  "url": "https://drive.google.com/file/d/example/view",
+  "tag": "Backend",
+  "createdAt": "2026-12-21T10:00:00.000Z",
+  "updatedAt": "2026-12-21T10:00:00.000Z"
+}
+```
+
+### `GET /api/resources`
+
+Response `200` with `data` = array of the user's resources, newest updated first.
+
+### `POST /api/resources`
+
+Request: `{ "kind": "resume", "label": "Backend Java Resume", "url": "https://...", "tag": "Backend" }`
+
+- `kind`: `resume` or `link`.
+- `label`: 1–80 characters.
+- `url`: valid `http(s)` URL, up to 500 characters.
+- `tag`: optional, up to 60 characters (target role for resumes or link type for quick links).
+
+Response `201` with the created resource. Errors: `400` validation error, `401`.
+
+### `PATCH /api/resources/:id`
+
+Request: any of `label`, `url`, `tag` (at least one). Response `200` with the updated resource.
+Errors: `400` invalid id/body, `404` not found or owned by another user, `401`.
+
+### `DELETE /api/resources/:id`
+
+Response `200` with the deleted resource. Errors: `400` invalid id, `404` not found or owned by
+another user, `401`.
 
 ---
 

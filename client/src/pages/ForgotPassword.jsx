@@ -45,8 +45,6 @@ export default function ForgotPassword() {
       {result && (
         <Notice type="info">
           {result.message}
-          {result.data?.mailerConfigured === false &&
-            ' Email delivery is not configured on this server yet, so no email will be sent. Ask the project owner to reset your password.'}
         </Notice>
       )}
 

@@ -257,30 +257,69 @@ export const CheckIcon = (props) => (
   </Icon>
 );
 
-export const GoogleIcon = ({ size = 18, ...props }) => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-    {...props}
-  >
-    <path
-      fill="#4285F4"
-      d="M21.6 12.23c0-.68-.06-1.33-.17-1.96H12v3.71h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.89-1.74 2.98-4.3 2.98-7.28z"
-    />
-    <path
-      fill="#34A853"
-      d="M12 22c2.7 0 4.96-.9 6.62-2.43l-3.24-2.51c-.9.6-2.05.96-3.38.96-2.6 0-4.8-1.76-5.59-4.12H3.06v2.59A10 10 0 0 0 12 22z"
-    />
-    <path
-      fill="#FBBC05"
-      d="M6.41 13.9a6 6 0 0 1 0-3.8V7.51H3.06a10 10 0 0 0 0 8.98l3.35-2.59z"
-    />
-    <path
-      fill="#EA4335"
-      d="M12 5.98c1.47 0 2.79.5 3.83 1.5l2.87-2.87C16.95 2.99 14.7 2 12 2a10 10 0 0 0-8.94 5.51l3.35 2.59C7.2 7.74 9.4 5.98 12 5.98z"
-    />
-  </svg>
+
+export const PanelLeftCloseIcon = (props) => (
+  <Icon {...props}>
+    <rect x="3" y="4" width="18" height="16" rx="2.5" />
+    <path d="M9 4v16M16 9l-3 3 3 3" />
+  </Icon>
+);
+
+export const PanelLeftOpenIcon = (props) => (
+  <Icon {...props}>
+    <rect x="3" y="4" width="18" height="16" rx="2.5" />
+    <path d="M9 4v16M13 9l3 3-3 3" />
+  </Icon>
+);
+
+export const KanbanIcon = (props) => (
+  <Icon {...props}>
+    <rect x="3" y="4" width="5" height="16" rx="1.5" />
+    <rect x="10" y="4" width="5" height="11" rx="1.5" />
+    <rect x="17" y="4" width="4" height="7" rx="1.5" />
+  </Icon>
+);
+
+export const ChartIcon = (props) => (
+  <Icon {...props}>
+    <path d="M3 3v18h18" />
+    <rect x="7" y="11" width="3" height="6" rx="1" />
+    <rect x="12" y="7" width="3" height="10" rx="1" />
+    <rect x="17" y="13" width="3" height="4" rx="1" />
+  </Icon>
+);
+
+export const BuildingIcon = (props) => (
+  <Icon {...props}>
+    <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" />
+    <path d="M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4" />
+  </Icon>
+);
+
+export const LinkIcon = (props) => (
+  <Icon {...props}>
+    <path d="M10 13a5 5 0 0 0 7.07 0l2-2A5 5 0 0 0 12 4l-1.2 1.2" />
+    <path d="M14 11a5 5 0 0 0-7.07 0l-2 2A5 5 0 0 0 12 20l1.2-1.2" />
+  </Icon>
+);
+
+export const FileTextIcon = (props) => (
+  <Icon {...props}>
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+    <path d="M14 2v6h6M8 13h8M8 17h5" />
+  </Icon>
+);
+
+export const CopyIcon = (props) => (
+  <Icon {...props}>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+  </Icon>
+);
+
+export const LayersIcon = (props) => (
+  <Icon {...props}>
+    <path d="M12 2l9 5-9 5-9-5 9-5z" />
+    <path d="M3 12l9 5 9-5M3 17l9 5 9-5" />
+  </Icon>
 );

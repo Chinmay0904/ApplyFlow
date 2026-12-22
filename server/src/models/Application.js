@@ -1,6 +1,21 @@
 import mongoose from 'mongoose';
 import { APPLICATION_STATUSES, JOB_TYPES, WORK_MODES } from '../utils/constants.js';
 
+const activityEntrySchema = new mongoose.Schema(
+  {
+    type: {
+      type: String,
+      enum: ['created', 'status_changed', 'follow_up_updated', 'follow_up_completed', 'notes_updated', 'details_edited'],
+      required: true,
+    },
+    message: { type: String, required: true, trim: true, maxlength: 500 },
+    fromValue: { type: mongoose.Schema.Types.Mixed },
+    toValue: { type: mongoose.Schema.Types.Mixed },
+    createdAt: { type: Date, default: Date.now, required: true },
+  },
+  { _id: true }
+);
+
 const applicationSchema = new mongoose.Schema(
   {
     user: {
@@ -106,6 +121,8 @@ const applicationSchema = new mongoose.Schema(
       maxlength: [5000, 'Notes must be at most 5000 characters'],
       default: '',
     },
+    // Optional for backward compatibility with applications created before activity tracking.
+    activityLog: { type: [activityEntrySchema], default: [] },
   },
   {
     timestamps: true,

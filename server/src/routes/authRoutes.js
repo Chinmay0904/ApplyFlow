@@ -1,16 +1,14 @@
 import { Router } from 'express';
 import {
-  authProviders,
   changePassword,
   deleteAccount,
   forgotPassword,
   getMe,
-  googleCallback,
-  googleStart,
   login,
   logout,
   logoutAll,
   register,
+  resetPassword,
   updateProfile,
 } from '../controllers/authController.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
@@ -21,6 +19,7 @@ import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
   updateProfileSchema,
 } from '../validators/authValidators.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -33,9 +32,7 @@ router.post('/logout', asyncHandler(logout));
 router.post('/logout-all', authMiddleware, asyncHandler(logoutAll));
 router.get('/me', authMiddleware, asyncHandler(getMe));
 router.post('/forgot-password', authLimiter, validate(forgotPasswordSchema), asyncHandler(forgotPassword));
-router.get('/providers', asyncHandler(authProviders));
-router.get('/google', asyncHandler(googleStart));
-router.get('/google/callback', asyncHandler(googleCallback));
+router.post('/reset-password', authLimiter, validate(resetPasswordSchema), asyncHandler(resetPassword));
 router.patch('/profile', authMiddleware, validate(updateProfileSchema), asyncHandler(updateProfile));
 router.post(
   '/change-password',

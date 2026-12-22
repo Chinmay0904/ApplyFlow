@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcrypt';
 import User from '../src/models/User.js';
 import { agent, api, registerAndLogin, validUser } from './helpers.js';
@@ -96,6 +96,40 @@ describe('Authentication', () => {
       .send({ email: 'nobody@example.com', password: 'Password123' });
     expect(unknownEmail.status).toBe(401);
     expect(unknownEmail.body.message).toBe('Invalid email or password');
+  });
+
+  it('sends a generic reset response and consumes the development reset token once', async () => {
+    const account = await registerAndLogin({ ...validUser, email: 'reset@example.com' });
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      const unknown = await api().post('/api/auth/forgot-password').send({ email: 'absent@example.com' });
+      const requested = await api().post('/api/auth/forgot-password').send({ email: 'reset@example.com' });
+      expect(unknown.body.message).toBe(requested.body.message);
+      expect(requested.status).toBe(200);
+
+      const url = new URL(info.mock.calls[0][0].split(': ').slice(1).join(': '));
+      const token = url.searchParams.get('token');
+      const reset = await api().post('/api/auth/reset-password').send({
+        token,
+        password: 'NewPassword123',
+        confirmPassword: 'NewPassword123',
+      });
+      expect(reset.status).toBe(200);
+      expect((await api().post('/api/auth/reset-password').send({
+        token,
+        password: 'AnotherPassword123',
+        confirmPassword: 'AnotherPassword123',
+      })).status).toBe(400);
+      expect((await api().post('/api/auth/login').send({
+        email: 'reset@example.com', password: validUser.password,
+      })).status).toBe(401);
+      expect((await api().post('/api/auth/login').send({
+        email: 'reset@example.com', password: 'NewPassword123',
+      })).status).toBe(200);
+      expect((await account.agent.get('/api/auth/me')).status).toBe(401);
+    } finally {
+      info.mockRestore();
+    }
   });
 
   it('logs out by clearing the cookie', async () => {

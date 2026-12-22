@@ -33,6 +33,17 @@ export const forgotPasswordSchema = z.object({
     .email('Please provide a valid email address'),
 });
 
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().min(32, 'Reset token is invalid').max(256, 'Reset token is invalid'),
+    password: z.string().min(8, 'Password must be at least 8 characters').max(72, 'Password must be at most 72 characters'),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
+
 const timezoneSchema = z
   .string()
   .trim()

@@ -138,20 +138,29 @@ export async function getApplicationById(userId, id) {
 }
 
 export async function createApplication(userId, payload) {
-  const application = await Application.create({ ...payload, user: userId });
+  const application = await Application.create({
+    ...payload,
+    user: userId,
+    activityLog: [{ type: 'created', message: 'Application created' }],
+  });
   return toPublicApplication(application.toObject());
 }
 
 export async function updateApplication(userId, id, payload) {
   assertValidId(id);
-  const existing = await Application.findOne({ _id: id, user: userId })
-    .select('followUpDate')
-    .lean();
+  const existing = await Application.findOne({ _id: id, user: userId });
   if (!existing) {
     throw new AppError(404, 'Application not found');
   }
 
   const update = { ...payload };
+  const activityLog = [];
+
+  const sameDate = (a, b) => (a ? new Date(a).toISOString().slice(0, 10) : null) ===
+    (b ? new Date(b).toISOString().slice(0, 10) : null);
+  const hasFollowUpChange =
+    (update.followUpDate !== undefined && !sameDate(existing.followUpDate, update.followUpDate)) ||
+    (update.followUpTime !== undefined && (existing.followUpTime || null) !== update.followUpTime);
 
   if (update.followUpDate === null) {
     // Clearing the follow-up date also clears the follow-up time.
@@ -165,9 +174,40 @@ export async function updateApplication(userId, id, payload) {
     }
   }
 
+  if (update.status !== undefined && update.status !== existing.status) {
+    activityLog.push({
+      type: 'status_changed',
+      message: `Status changed from ${existing.status} to ${update.status}`,
+      fromValue: existing.status,
+      toValue: update.status,
+    });
+  }
+  if (hasFollowUpChange) {
+    const completed = Boolean(existing.followUpDate) && update.followUpDate === null;
+    activityLog.push({
+      type: completed ? 'follow_up_completed' : 'follow_up_updated',
+      message: completed ? 'Follow-up completed' : 'Follow-up date or time updated',
+      fromValue: existing.followUpDate ? { date: existing.followUpDate, time: existing.followUpTime || null } : null,
+      toValue: update.followUpDate === undefined
+        ? { date: existing.followUpDate, time: update.followUpTime || null }
+        : update.followUpDate
+          ? { date: update.followUpDate, time: update.followUpTime ?? existing.followUpTime ?? null }
+          : null,
+    });
+  }
+  if (update.notes !== undefined && update.notes !== existing.notes) {
+    activityLog.push({ type: 'notes_updated', message: 'Personal notes updated' });
+  }
+  const knownFields = new Set(['status', 'followUpDate', 'followUpTime', 'notes']);
+  if (Object.keys(update).some((key) => !knownFields.has(key))) {
+    activityLog.push({ type: 'details_edited', message: 'Application details edited' });
+  }
+
+  const updateOperation = { $set: update };
+  if (activityLog.length) updateOperation.$push = { activityLog: { $each: activityLog } };
   const application = await Application.findOneAndUpdate(
     { _id: id, user: userId },
-    { $set: update },
+    updateOperation,
     { new: true, runValidators: true }
   )
     .select('-user -__v')

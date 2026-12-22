@@ -42,6 +42,16 @@ function DetailItem({ label, children }) {
   );
 }
 
+function formatActivityTimestamp(value, timeZone) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Time unavailable';
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(date);
+}
+
 export default function ApplicationDetails() {
   const { id } = useParams();
   const location = useLocation();
@@ -152,8 +162,8 @@ export default function ApplicationDetails() {
     setActionError('');
     setSavingFollowUp(true);
     try {
-      await applicationApi.update(id, { followUpDate: null, followUpTime: null });
-      setApplication((current) => ({ ...current, followUpDate: null, followUpTime: null }));
+      const updated = await applicationApi.update(id, { followUpDate: null, followUpTime: null });
+      setApplication((current) => ({ ...current, ...updated, followUpDate: null, followUpTime: null }));
       setNotice('Follow-up marked as done');
     } catch (err) {
       setActionError(err.message || 'Could not update the follow-up.');
@@ -180,9 +190,10 @@ export default function ApplicationDetails() {
         followUpDate: rescheduleDate,
         followUpTime: application.followUpTime || null,
       };
-      await applicationApi.update(id, payload);
+      const updated = await applicationApi.update(id, payload);
       setApplication((current) => ({
         ...current,
+        ...updated,
         followUpDate: new Date(`${rescheduleDate}T00:00:00.000Z`).toISOString(),
         followUpTime: current.followUpTime || null,
       }));
@@ -206,8 +217,8 @@ export default function ApplicationDetails() {
     setSavingNotes(true);
     try {
       const notes = notesDraft.trim();
-      await applicationApi.update(id, { notes });
-      setApplication((current) => ({ ...current, notes }));
+      const updated = await applicationApi.update(id, { notes });
+      setApplication((current) => ({ ...current, ...updated, notes }));
       setEditingNotes(false);
       setNotice('Notes saved');
     } catch (err) {
@@ -518,6 +529,35 @@ export default function ApplicationDetails() {
           <p className="pre-wrap">{application.notes}</p>
         ) : (
           <p className="muted">No notes yet. Add reminders or interview details.</p>
+        )}
+      </section>
+
+      <section className="card activity-card" aria-labelledby="activity-title">
+        <div className="card-header">
+          <h3 id="activity-title">Activity Timeline</h3>
+        </div>
+        {application.activityLog?.length ? (
+          <ol className="activity-timeline">
+            {[...application.activityLog].reverse().map((entry, index) => (
+              <li className="activity-entry" key={entry._id || `${entry.type}-${entry.createdAt}-${index}`}>
+                <span className="activity-marker" aria-hidden="true" />
+                <div className="activity-copy">
+                  <p>{entry.message}</p>
+                  <time dateTime={entry.createdAt}>{formatActivityTimestamp(entry.createdAt, timeZone)}</time>
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <ol className="activity-timeline">
+            <li className="activity-entry">
+              <span className="activity-marker" aria-hidden="true" />
+              <div className="activity-copy">
+                <p>Application created</p>
+                <time dateTime={application.createdAt}>{formatActivityTimestamp(application.createdAt, timeZone)}</time>
+              </div>
+            </li>
+          </ol>
         )}
       </section>
 
