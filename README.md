@@ -457,8 +457,9 @@ were fabricated, and the report clearly labels which tool performed each activit
 | 5 | Testing and Code Review | Completed using Antigravity – Testing and Code Review (not Code0); all five project checks passed |
 
 Exact tasks, findings, source evidence, test commands/results and limitations:
-[docs/CODE0_USAGE.md](docs/CODE0_USAGE.md). The development work in this repository was not done
-with Code0.
+[docs/CODE0_USAGE.md](docs/CODE0_USAGE.md). The application implementation was assisted by
+Antigravity. Code0 was used specifically for the two reviews documented above; it was not used to
+implement the application features.
 
 ## 14. Known Limitations
 
