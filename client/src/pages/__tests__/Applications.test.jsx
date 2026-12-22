@@ -18,6 +18,10 @@ vi.mock('../../api/applicationApi.js', () => ({
   },
 }));
 
+vi.mock('../../context/AuthContext.jsx', () => ({
+  useAuth: () => ({ user: { timezone: 'Asia/Kolkata' } }),
+}));
+
 function LocationProbe() {
   const location = useLocation();
   return <div data-testid="location">{location.pathname + location.search}</div>;
@@ -198,6 +202,39 @@ describe('Applications page', () => {
     expect(
       await screen.findByText('CSV is missing required columns: jobType')
     ).toBeInTheDocument();
+  });
+
+  it('shows follow-up state in the profile timezone at the UTC day boundary', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-12-22T20:00:00.000Z'));
+    try {
+      applicationApi.list.mockResolvedValue({
+        items: [
+          {
+            _id: '65f000000000000000000002',
+            companyName: 'Timezone Test Co',
+            jobRole: 'Software Developer Intern',
+            jobType: 'Internship',
+            workMode: 'Remote',
+            applicationDate: '2026-12-01T00:00:00.000Z',
+            status: 'Applied',
+            followUpDate: '2026-12-23T00:00:00.000Z',
+          },
+        ],
+        pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+      });
+
+      renderApplications();
+
+      expect(
+        await screen.findByText(/Follow-up Dec 23, 2026 \(Due today\)/)
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Follow-up Dec 23, 2026 \(Upcoming\)/)
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows an error state with a retry button when the API fails', async () => {

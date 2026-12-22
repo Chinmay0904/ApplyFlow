@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import applicationApi from '../api/applicationApi.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import useDebouncedValue from '../hooks/useDebouncedValue.js';
 import ApplicationFilters from '../components/applications/ApplicationFilters.jsx';
 import ApplicationRow from '../components/applications/ApplicationRow.jsx';
@@ -26,6 +27,7 @@ import {
 } from '../utils/constants.js';
 import { todayUTC } from '../utils/dateUtils.js';
 import { saveBlob } from '../utils/download.js';
+import { getBrowserTimezone } from '../utils/timezones.js';
 
 const DEFAULT_FILTERS = { status: '', jobType: '', workMode: '', sort: 'newest', page: 1, limit: PAGE_SIZE };
 
@@ -54,6 +56,8 @@ function readFilters(searchParams) {
 
 export default function Applications() {
   const location = useLocation();
+  const { user } = useAuth();
+  const timeZone = user?.timezone || getBrowserTimezone();
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '');
   const debouncedSearch = useDebouncedValue(searchInput, 350);
@@ -378,6 +382,7 @@ export default function Applications() {
                   key={application._id}
                   application={application}
                   listSearch={location.search}
+                  timeZone={timeZone}
                   onDelete={() => setDeleteTarget(application)}
                 />
               ))}

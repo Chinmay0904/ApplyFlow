@@ -108,8 +108,13 @@ User (1) ───────< Application (many)
   name               companyName, jobRole, jobType, location, workMode
   email (unique)     jobDescription, sourceUrl, salary
   password (hash)    applicationDate, status, followUpDate, followUpTime, notes
-  tokenVersion       timestamps
+  tokenVersion       activityLog, timestamps
   timestamps
+
+User (1) ───────< Resource (many)
+  _id                user: ObjectId ref User
+                     kind (resume | link), label, url, tag
+                     timestamps
 
 RateLimitCounter (one collection, not linked to a user)
   _id: "<prefix><ip>"  count  expiresAt (TTL index)
@@ -127,8 +132,8 @@ cleared automatically when the date is cleared. Calendar files use it as a float
 so the event appears at that clock time in the user's own timezone.
 
 - Invalid calendar dates such as `2024-02-31` are rejected (JavaScript would otherwise roll them over).
-- "Today" is the UTC calendar day on both server and client helpers, so overdue/today/upcoming
-  results are consistent regardless of server or browser timezone.
+- "Today" is resolved in the user's timezone (or the request `tz` value) and falls back to UTC,
+  so overdue/today/upcoming results stay consistent for each user.
 - Query ranges: overdue `< today`, due today `[today, tomorrow)`, upcoming `>= tomorrow`.
 - Follow-ups for closed applications (Rejected, Withdrawn) are excluded from follow-up lists.
 

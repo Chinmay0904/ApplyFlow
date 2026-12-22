@@ -21,6 +21,9 @@ logs/
 .idea/
 .DS_Store
 Thumbs.db
+Desktop.ini
+*.swp
+*.swo
 
 # Test artifacts
 .vitest/
@@ -29,6 +32,16 @@ test-results/
 blob-report/
 .playwright/
 
-# Local runtime files
+# Local runtime files and tool state
 *.local
+*.log
+*.tmp
+*.bak
+*.pid
+*.tsbuildinfo
+.eslintcache
+.cache/
 tmp/
+temp/
+/.freebuff/
+/.cloud-attachments/

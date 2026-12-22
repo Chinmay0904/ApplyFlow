@@ -1,6 +1,26 @@
 # ApplyFlow — Testing Report
 
-All results below are from actual executions on **December 20, 2026**.
+All results below are from actual executions on **December 20, 2026**. The latest full
+verification is recorded at the top.
+
+## Final verification (December 22, 2026)
+
+| Check | Command / method | Result |
+|---|---|---|
+| ESLint (server + client) | `npm run lint` | **0 errors, 0 warnings** |
+| Backend tests | `npm run test:server` | **10 files, 69 tests passed** |
+| Frontend tests | `npm run test:client` | **9 files, 45 tests passed** |
+| End-to-end tests | `npm run test:e2e` | **2 passed** (main flow; sidebar routes, refresh, overflow, mobile drawer) |
+| Production build | `npm run build` | **Passed** (entry 255.06 kB / 84.98 kB gzip; charts chunk 398.78 kB / 109.53 kB gzip on demand) |
+| Browser verification | temporary Playwright script against a separate `applyflow_verify` database, real Chrome, UTC | **26/26 checks passed**; database dropped afterwards. Covered registration, login, logout, protected routes, CRUD, MongoDB persistence, dashboard counts vs DB, follow-ups, search/filter/sort/pagination, board move, analytics KPIs, calendar active state, companies, resources, profile update, sidebar navigation, account deletion, second-user isolation, console/page errors |
+| Phase 1 active states | same browser run | Calendar selected day and pipeline active stage use solid `#5b5fef` with white text, `transition: none`; pipeline stage updates optimistically before the PATCH response and reverts on a simulated 500 error |
+| Console and backend logs | browser listeners and server terminal | No unexpected console or page errors. The only browser errors were expected 401 responses from logged-out session checks and the wrong-password test. Backend terminal showed no errors |
+
+**Phase 1 cause and fix:** the pipeline button had an 180 ms transition on background/color and
+waited for the PATCH response before updating, so white text faded in over a light background. The
+calendar hover rule also overrode the selected purple fill. Removed the transitions, set solid
+purple active styles, added selected-state hover rules, and made the pipeline stage optimistic
+(reverts on failure). The README test table and counts were updated to match this run.
 
 ## Current implementation verification (December 21, 2026)
 
@@ -56,7 +76,7 @@ npm run build
 Before route splitting the single JS bundle was about 689 kB (203 kB gzip). The entry download is
 now about 65 % smaller; charts load only when the Dashboard is opened.
 
-### Backend test files (55 tests)
+### Backend test files (69 tests)
 
 | File | Tests | What is verified |
 |---|---|---|
@@ -67,14 +87,14 @@ now about 65 % smaller; charts load only when the Dashboard is opened.
 
 | File | Tests | What is verified |
 |---|---|---|
-| `server/tests/auth.test.js` | 9 | Register sets HTTP-only cookie, hashes password with bcrypt (verified with `bcrypt.compare`), returns no password; email normalized to lowercase; invalid registration rejected (short name, bad email, short password, mismatched confirm password, missing fields); duplicate email rejected case-insensitively (409); login + `GET /api/auth/me`; invalid password / unknown email return the same 401 message; logout clears cookie and `/me` returns 401; unauthenticated access blocked on `/api/auth/me`, `/api/applications`, `/api/dashboard/summary`, `POST /api/applications`; tampered token rejected |
-| `server/tests/applications.test.js` | 12 | Create persisted in MongoDB for the session user with default status and no `user`/`__v` in the response; validation of required fields, status / job type / work mode enums, impossible dates (`2024-02-31`), invalid follow-up dates, invalid URLs (`javascript:` and plain text) and valid URLs; invalid id → 400, missing id → 404 on GET/PATCH/DELETE; read single application with full details; update status, follow-up date and notes, clear follow-up with `null`, reject invalid status, empty body and empty company name; delete; ownership isolation (second user list empty, GET/PATCH/DELETE on first user's id → 404, `user` field in POST body ignored); search by company and role (case-insensitive, regex characters escaped); filter by status and job type; invalid filter → 400; sort newest / oldest / upcoming follow-up (no-date items last); pagination metadata and out-of-range page; limit > 100 rejected; follow-up filters overdue / today / upcoming with closed applications excluded |
+| `server/tests/auth.test.js` | 10 | Register sets HTTP-only cookie, hashes password with bcrypt (verified with `bcrypt.compare`), returns no password; email normalized to lowercase; invalid registration rejected (short name, bad email, short password, mismatched confirm password, missing fields); duplicate email rejected case-insensitively (409); login + `GET /api/auth/me`; invalid password / unknown email return the same 401 message; logout clears cookie and `/me` returns 401; unauthenticated access blocked on `/api/auth/me`, `/api/applications`, `/api/dashboard/summary`, `POST /api/applications`; tampered token rejected |
+| `server/tests/applications.test.js` | 13 | Create persisted in MongoDB for the session user with default status and no `user`/`__v` in the response; validation of required fields, status / job type / work mode enums, impossible dates (`2024-02-31`), invalid follow-up dates, invalid URLs (`javascript:` and plain text) and valid URLs; invalid id → 400, missing id → 404 on GET/PATCH/DELETE; read single application with full details; update status, follow-up date and notes, clear follow-up with `null`, reject invalid status, empty body and empty company name; delete; ownership isolation (second user list empty, GET/PATCH/DELETE on first user's id → 404, `user` field in POST body ignored); search by company and role (case-insensitive, regex characters escaped); filter by status and job type; invalid filter → 400; sort newest / oldest / upcoming follow-up (no-date items last); pagination metadata and out-of-range page; limit > 100 rejected; follow-up filters overdue / today / upcoming with closed applications excluded |
 | `server/tests/dashboard.test.js` | 4 | Empty summary for a new user (all 7 statuses with 0, empty lists); real counts by status, activity grouped by application date, recent applications limited to 5 newest first, overdue / due today / upcoming lists excluding closed applications; summary updates after create, update and delete; another user's applications never appear |
 | `server/tests/health.test.js` | 4 | `GET /api/health` reports API ok and database connected; unknown `/api/*` returns JSON 404; starting the server with an unreachable MongoDB URI fails fast with exit code 1 and `Failed to start ApplyFlow server`; starting with missing environment variables fails with `Invalid environment configuration` |
 | `server/tests/resources.test.js` | 5 | All resource endpoints require auth; create/list/update resume versions and quick links; validation (kind, label, URL scheme, empty update); invalid id → 400, missing → 404; ownership isolation; deleting the account removes its resources |
 | `server/tests/profile.test.js` | 7 | `PATCH /api/auth/profile` updates name, currency, timezone and avatar colour with validation; `POST /api/auth/change-password` requires the current password except for legacy passwordless accounts; `DELETE /api/auth/account` verifies the typed confirmation, deletes the user's applications and clears the cookie |
 
-### Frontend test files (34 tests)
+### Frontend test files (45 tests)
 
 | File | Tests | What is verified |
 |---|---|---|
@@ -84,11 +104,12 @@ now about 65 % smaller; charts load only when the Dashboard is opened.
 | `client/src/components/common/__tests__/CommonComponents.test.jsx` | 5 | StatusBadge renders label and status class; EmptyState shows title, message and action; ErrorState shows message and calls `onRetry`; Notice shows role and closes; ConfirmDialog focuses Cancel, closes on Escape and restores focus to the trigger |
 | `client/src/routes/ProtectedRoute.test.jsx` | 4 | Session loader while initializing; unauthenticated user redirected to login; authenticated user sees protected content; logged-in user sent away from login |
 | `client/src/pages/__tests__/Applications.test.jsx` | 8 | Empty state with "Add your first application" link; rows render company, status badge, result summary and view link; search, filters, sort and page are restored from the URL; filter changes are written to the URL and go back to page 1; export button calls the CSV API and triggers a file download; import upload sends the file text and shows the imported/skipped summary with the first bad row; failed import shows the backend error; API error shows error state and the retry button reloads the list |
-| `client/src/pages/__tests__/ApplicationDetails.test.jsx` | 3 | Follow-up shows the date and formatted time (`Dec 25, 2026 at 2:30 PM`); "Add to calendar (.ics)" calls the calendar API with the profile timezone and saves `applyflow-<company>.ics`; the button is hidden when no follow-up date is set; a failed download shows an error notice |
+| `client/src/pages/__tests__/ApplicationDetails.test.jsx` | 4 | Follow-up shows the date and formatted time (`Dec 25, 2026 at 2:30 PM`); "Add to calendar (.ics)" calls the calendar API with the profile timezone and saves `applyflow-<company>.ics`; the button is hidden when no follow-up date is set; a failed download shows an error notice; persisted activity entries render with a creation-date fallback |
+| `client/src/pages/__tests__/ResetPassword.test.jsx` | 2 | Reset form validates matching passwords and submits with the token from the URL |
+| `client/src/App.routes.test.jsx` | 8 | Direct route entry works for the new sidebar pages and navigation between sidebar tabs does not show the 404 page |
 
 Phase 3 added manual browser checks in a temporary `applyflow_visual` database (headless Chrome, 1440×900,
-timezone `Asia/Kolkata`): login page Google button disabled with a friendly note when Google is not
-configured; dashboard cards link to filtered lists, Needs Attention lists overdue and due-today
+timezone `Asia/Kolkata`): dashboard cards link to filtered lists, Needs Attention lists overdue and due-today
 items, the sync pill shows `Synced just now`, chart hover tooltips show counts and status breakdown;
 applications list shows `Showing 1–6 of 6 applications`, 10/20/50 rows per page, Work Mode filter,
 CSV format helper and coloured follow-up states; details page shows the pipeline stepper,
@@ -98,13 +119,12 @@ the `Asia/Kolkata (GMT+5:30)` timezone label, clickable summary pills and per-ro
 temporary database and scripts were removed after the check. Screenshots in `docs/screenshots` were
 retaken from that run.
 
-Playwright E2E follow-up (December 21, 2026): the suite passes against the Phase 3 UI (1 passed,
-14.6 s including server start). Fixes: the Register step used `getByLabel('Confirm password')`, which
-matched both the input and the new "Show confirm password" button, so it now targets
-`#confirmPassword`; the browser timezone is fixed to `UTC` in `playwright.config.js`, so the
-2:30 PM follow-up becomes a deterministic UTC calendar event (`DTSTART:...T143000Z`); and the
-Profile step now checks that Connect Google is disabled with a friendly note when Google OAuth is
-not configured on the test server.
+Playwright E2E follow-up (December 21, 2026): the suite passes against the Phase 3 UI. Fixes: the
+Register step used `getByLabel('Confirm password')`, which matched both the input and the new
+"Show confirm password" button, so it now targets `#confirmPassword`; the browser timezone is fixed
+to `UTC` in `playwright.config.js`, so the 2:30 PM follow-up becomes a deterministic UTC calendar
+event (`DTSTART:...T143000Z`). Google sign-in was later removed from the UI and server, and those
+checks were replaced with the new sidebar pages and board move coverage.
 
 ### Test development notes
 

@@ -3992,8 +3992,6 @@ button.profile-chip {
   font-size: 12.5px;
   font-weight: 650;
   cursor: pointer;
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease,
-    box-shadow 0.18s ease;
 }
 
 .pipeline-step-btn:hover:not(:disabled) {
@@ -4003,7 +4001,6 @@ button.profile-chip {
 }
 
 .pipeline-step-btn:disabled {
-  opacity: 0.7;
   cursor: progress;
 }
 
@@ -4032,11 +4029,13 @@ button.profile-chip {
   color: #4f46e5;
 }
 
-.pipeline-step-btn.is-current {
+.pipeline-step-btn.is-current,
+.pipeline-step-btn.is-current:hover:not(:disabled) {
   border-color: transparent;
-  background: linear-gradient(90deg, #5b5fef 0%, #7c5cfc 100%);
+  background: #5b5fef;
   color: #ffffff;
   box-shadow: 0 10px 20px -12px rgba(91, 95, 239, 0.65);
+  transition: none;
 }
 
 .pipeline-step-btn.is-current .pipeline-dot {
@@ -4080,6 +4079,7 @@ button.profile-chip {
   background: #ffe4e6;
   border-color: #fda4af;
   color: #be123c;
+  transition: none;
 }
 
 .btn-xs {
@@ -5122,11 +5122,19 @@ button.profile-chip {
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
   min-height: 46px; padding: 6px 2px; border-radius: 10px; border: 1px solid transparent;
   background: transparent; cursor: pointer; font-family: inherit; min-width: 0;
+  transition: none;
 }
 .calendar-cell.is-empty { cursor: default; }
 .calendar-cell:hover:not(.is-empty) { background: #f5f3ff; }
 .calendar-cell.is-today { border-color: #a5b4fc; background: #eef2ff; }
-.calendar-cell.is-selected { background: linear-gradient(135deg, #5b5fef, #7c5cfc); color: #ffffff; }
+.calendar-cell.is-selected,
+.calendar-cell.is-selected:hover:not(.is-empty),
+.calendar-cell.is-today.is-selected,
+.calendar-cell.is-today.is-selected:hover:not(.is-empty) {
+  background: #5b5fef;
+  color: #ffffff;
+  transition: none;
+}
 .calendar-day { font-size: 12.5px; font-weight: 650; }
 .calendar-dots { display: flex; gap: 3px; }
 .calendar-dot { width: 5px; height: 5px; border-radius: 50%; background: #6366f1; }

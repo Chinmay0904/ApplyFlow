@@ -53,7 +53,7 @@ solves this by providing one centralized platform to manage the entire job appli
 - Search by company or role (case-insensitive).
 - Filter by status and job type.
 - Sort newest first, oldest first, or by upcoming follow-up.
-- Pagination (8 applications per page by default).
+- Pagination (10 applications per page by default, with 10/20/50 rows per page options).
 
 **Dashboard**
 - Summary cards: Total, Wishlist, Applied, Assessments, Interviews, Offers, Rejected, Withdrawn.
@@ -65,7 +65,7 @@ solves this by providing one centralized platform to manage the entire job appli
 **Follow-up tracking**
 - Dedicated page with overdue, due today and upcoming sections.
 - Shows company, job role, follow-up date (with optional time) and current status.
-- Consistent UTC calendar-day comparisons to avoid timezone bugs.
+- Follow-up dates use the user's profile timezone, falling back to the browser timezone, where applicable.
 - Optional 24-hour follow-up time (for example an interview at 14:30).
 - Closed applications (Rejected, Withdrawn) are excluded from follow-up lists.
 
@@ -112,9 +112,11 @@ All code uses JavaScript ES Modules consistently.
 ```
 ApplyFlow/
 ├── client/                  React frontend (Vite)
-│   ├── public/
+│   ├── public/              favicon.svg
+│   ├── dist/                production build output (gitignored; created by npm run build)
+│   ├── .env.example         optional VITE_API_URL placeholder
 │   └── src/
-│       ├── api/             Axios instance + API modules (auth, applications, dashboard)
+│       ├── api/             Axios instance + API modules (auth, applications, dashboard, resources)
 │       ├── components/
 │       │   ├── layout/      Sidebar, Topbar, Layout, AuthLayout
 │       │   ├── common/      Buttons/states: LoadingState, ErrorState, EmptyState, StatusBadge,
@@ -123,29 +125,34 @@ ApplyFlow/
 │       │   └── applications/ ApplicationForm, ApplicationFilters, ApplicationRow
 │       ├── context/         AuthContext (user session state)
 │       ├── hooks/           useDebouncedValue
-│       ├── pages/           Login, Register, Dashboard, Applications, AddApplication,
-│       │                    EditApplication, ApplicationDetails, FollowUps, NotFound
-│       ├── routes/          ProtectedRoute, PublicOnlyRoute
-│       ├── utils/           constants.js, dateUtils.js, validation.js, download.js
+│       ├── pages/           Login, Register, ForgotPassword, ResetPassword, Dashboard,
+│       │                    Applications, AddApplication, EditApplication, ApplicationDetails,
+│       │                    FollowUps, PipelineBoard, Analytics, Calendar, Companies, Resources,
+│       │                    Profile, NotFound
+│       ├── routes/          ProtectedRoute
+│       ├── utils/           constants.js, dateUtils.js, validation.js, download.js, timezones.js,
+│       │                    salary.js, monogram.js, passwordStrength.js
 │       └── styles/          global.css
 ├── server/                  Express backend
 │   ├── src/
 │   │   ├── config/          env.js (env validation), db.js, testEnv.js
-│   │   ├── controllers/     authController, applicationController, dashboardController
+│   │   ├── controllers/     authController, applicationController, dashboardController, resourceController
 │   │   ├── middleware/      authMiddleware, validate, rateLimiter, mongoRateLimitStore, errorMiddleware, notFoundMiddleware
-│   │   ├── models/          User, Application
-│   │   ├── routes/          authRoutes, applicationRoutes, dashboardRoutes
-│   │   ├── services/        authService, applicationService, dashboardService
-│   │   ├── validators/      authValidators, applicationValidators
+│   │   ├── models/          User, Application, Resource
+│   │   ├── routes/          authRoutes, applicationRoutes, dashboardRoutes, resourceRoutes
+│   │   ├── services/        authService, applicationService, dashboardService, resourceService
+│   │   ├── validators/      authValidators, applicationValidators, resourceValidators
 │   │   ├── utils/           asyncHandler, AppError, dateUtils, constants, csv, ics
 │   │   ├── app.js           Express app (middleware + routes)
 │   │   └── server.js        Startup, DB connection, graceful shutdown
-│   ├── tests/               Vitest + Supertest backend tests (10 files)
-│   └── .env.example
-├── e2e/                     Playwright end-to-end test + database teardown
+│   ├── tests/               Vitest + Supertest backend tests (10 files) + helpers/setup
+│   ├── .env                 local secrets (gitignored)
+│   └── .env.example         placeholder values only
+├── e2e/                     Playwright end-to-end tests + database teardown
 ├── playwright.config.js     E2E config: own API (5001), Vite (5174), database applyflow_e2e
 ├── docs/                    ARCHITECTURE, API_DOCUMENTATION, TESTING, CODE0_USAGE, screenshots/
 ├── package.json             Root scripts + npm workspaces
+├── package-lock.json        Locked dependency versions
 └── .gitignore
 ```
 
@@ -196,6 +203,19 @@ More details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `createdAt`, `updatedAt` | Date | timestamps |
 
 **Indexes:** `{ user, createdAt }`, `{ user, status }`, `{ user, followUpDate }`, `{ user, applicationDate }`.
+
+**`resources` collection** (`Resource` model)
+
+| Field | Type | Notes |
+|---|---|---|
+| `user` | ObjectId | ref `User`, required, indexed; always set from the JWT session |
+| `kind` | String | required: `resume` or `link` |
+| `label` | String | required, max 80 chars, trimmed |
+| `url` | String | required, valid `http(s)` URL, max 500 chars |
+| `tag` | String | optional (target role for resumes, or link type such as GitHub/Portfolio), max 60 chars |
+| `createdAt`, `updatedAt` | Date | timestamps |
+
+**Index:** `{ user, kind, createdAt }`.
 
 **`ratelimitcounters` collection** (managed by `MongoRateLimitStore`): one document per IP and
 limiter prefix (`count`, `expiresAt`), with a TTL index on `expiresAt` so expired counters are
@@ -312,8 +332,8 @@ Edit `server/.env` and fill in the values (see the next section).
 | `MONGODB_URI` | Yes | `mongodb://127.0.0.1:27017/applyflow` or `mongodb+srv://user:pass@cluster.mongodb.net/applyflow` | MongoDB or Atlas connection string |
 | `JWT_SECRET` | Yes | 48+ random characters | Signing secret for JWT cookies (min 16 chars) |
 | `NODE_ENV` | No (default `development`) | `development` / `production` | Enables secure cookies and disables stack traces in production |
-| `CLIENT_ORIGIN` | No | `http://localhost:5173,http://127.0.0.1:5173` | Comma separated CORS allow-list for dev |
-| `CLIENT_URL` | No (default `http://localhost:5173`) | `https://applyflow.example.com` | Base URL used in password reset links |
+| `CLIENT_ORIGIN` | No (default dev origins) | `https://applyflow.example.com` | Comma-separated allowed browser origins; set the deployed site origin in production |
+| `CLIENT_URL` | No (default `http://localhost:5173`) | `https://applyflow.example.com` | Public base URL used in password reset links |
 | `SMTP_HOST` | No | `smtp.example.com` | SMTP host; leave blank to log reset links in development |
 | `SMTP_PORT` | No (default `587`) | `587` | SMTP port (465 uses TLS) |
 | `SMTP_USER` | No | `no-reply@example.com` | SMTP username |
@@ -377,7 +397,9 @@ npm run start        # Windows (uses cross-env) OR:   npm run start -w applyflow
 
 In production Express serves the built React app from `client/dist`, so API routes and React
 client-side routing work on the same origin. Set `NODE_ENV=production` on any host
-(Render, Railway, Fly.io, a VPS, etc.) and provide `MONGODB_URI`, `JWT_SECRET`, `PORT`.
+(Render, Railway, Fly.io, a VPS, etc.) and provide `MONGODB_URI`, `JWT_SECRET`, `PORT`, and the
+public `CLIENT_ORIGIN` (for example `https://applyflow.example.com`). Set `CLIENT_URL` to the
+same public URL if password reset emails are used, and use HTTPS so the `Secure` auth cookie works.
 
 ## 12. Testing Instructions
 
@@ -397,39 +419,46 @@ npm run test:e2e      # Playwright browser end-to-end test
   It uses the Google Chrome installed on the machine (`channel: 'chrome'`), so no browser download
   is needed. It does not touch the development server or the `applyflow` database.
 
-**Last actual results (December 21, 2026):**
+**Last actual results (December 22, 2026):**
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests | `npm run test:server` | **71 passed** (10 files) |
-| Frontend tests | `npm run test:client` | **34 passed** (7 files) |
-| End-to-end test | `npm run test:e2e` | **1 passed** (register → add → edit → follow-up → .ics → CSV → delete → sign out everywhere) |
+| Backend tests | `npm run test:server` | **69 passed** (10 files) |
+| Frontend tests | `npm run test:client` | **46 passed** (9 files) |
+| Timezone regression test (Activity 4) | `npm run test:client -- src/pages/__tests__/Applications.test.jsx` | **9 passed** in the focused test file (1 file) |
+| End-to-end test | `npm run test:e2e` | **2 passed** |
 | ESLint | `npm run lint` | **0 errors, 0 warnings** |
-| Production build | `npm run build` | **Built successfully** (entry chunk 249 kB / 83.63 kB gzip; Dashboard chunk 420 kB loaded on demand) |
-| Manual E2E workflow | see [docs/TESTING.md](docs/TESTING.md) | 17 steps verified in a real browser |
+| Production build | `npm run build` | **Built successfully** |
 
 Full test report, security scenario results, manual workflow observations and bugs found/fixed:
 [docs/TESTING.md](docs/TESTING.md).
 
-## 13. Code0 Usage Activities
+Final pre-submission verification on December 22, 2026 re-ran all five checks after the
+Activity 4 fix: server 69 passed (10 files), client 46 passed (9 files), the focused timezone
+regression test file passed 9 tests, E2E 2 passed, lint had 0 errors and 0 warnings, and the
+production build succeeded. Exact command output and warnings are recorded in
+[docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
 
-The five mandatory Code0 activities (architecture review, backend API review, React form
-validation, real bug investigation, testing and code review) are **PENDING USER EXECUTION**.
+## 13. Assessment Activities (Code0 and Antigravity)
 
-These activities are performed separately by the project owner in VS Code with the
-[Code0 extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0). The
-development work in this repository was not done with Code0.
+The five mandatory assessment activities are recorded in
+[docs/CODE0_USAGE.md](docs/CODE0_USAGE.md). Activities 1–2 were genuine
+[Code0](https://marketplace.visualstudio.com/items?itemName=frigga.code0) activities. Activities
+3–5 were completed by **Antigravity**, not Code0, because the Code0/OpenRouter free-model quota
+was exhausted before the submission deadline. No Code0 prompts, responses, screenshots or evidence
+were fabricated, and the report clearly labels which tool performed each activity.
 
 | # | Activity | Status |
 |---|---|---|
-| 1 | Architecture Review | PENDING USER EXECUTION |
-| 2 | Backend API Review | PENDING USER EXECUTION |
-| 3 | React Form Validation | PENDING USER EXECUTION |
-| 4 | Real Bug Investigation | PENDING USER EXECUTION |
-| 5 | Testing and Code Review | PENDING USER EXECUTION |
+| 1 | Architecture Review | Completed using Code0 – Architecture Review; Antigravity source-code cross-check documented |
+| 2 | Backend API Review | Completed using Code0 – Backend API Review; Antigravity source-code cross-check documented |
+| 3 | React Form Validation | Completed using Antigravity – React Form Validation (not Code0) |
+| 4 | Real Bug Investigation | Completed using Antigravity – Real Bug Investigation (not Code0); one bug confirmed, fixed and covered by a regression test |
+| 5 | Testing and Code Review | Completed using Antigravity – Testing and Code Review (not Code0); all five project checks passed |
 
-Exact prompts, documentation template and verification checklists: [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md).
-Update this table and the Code0 report with the real outputs after each activity.
+Exact tasks, findings, source evidence, test commands/results and limitations:
+[docs/CODE0_USAGE.md](docs/CODE0_USAGE.md). The development work in this repository was not done
+with Code0.
 
 ## 14. Known Limitations
 
@@ -441,19 +470,25 @@ Update this table and the Code0 report with the real outputs after each activity
 - Rate limiting uses a MongoDB collection with a TTL index, so it is shared by server processes
   that use the same database and survives restarts. The limiters are skipped in the test
   environment, and multi-instance behaviour was not load-tested.
-- Follow-up "today" comparisons use the profile timezone (`user.timezone`, falling back to the
-  browser timezone). When no timezone is sent, the API keeps the UTC calendar day. The optional
+- Follow-up dates and "today" comparisons use the user's profile timezone (`user.timezone`),
+  falling back to the browser timezone, where applicable. This applies to My Applications rows,
+  the Follow-ups page, the dashboard follow-up panel and the sidebar badge after the Activity 4
+  fix. The API uses the UTC calendar day only when a request sends no timezone. The optional
   follow-up time is a clock time in the user's own timezone; the `.ics` download converts a timed
   event to UTC when a `tz` is supplied and stays floating when no `tz` is sent.
+- Follow-up row states in My Applications now use the same saved profile/browser timezone as the
+  other pages. The Activity 4 fix is covered by a regression test for the Asia/Kolkata UTC
+  day-boundary case.
 - CSV import has no preview or duplicate detection: every import creates new applications. Limits
   are 500 KB and 1000 data rows per import.
 - Search uses case-insensitive regex matching on company and role; it does not cover notes or
   descriptions, and there is no fuzzy search.
-- The first page load is now small (entry chunk about 249 kB, 83.63 kB gzipped). The Dashboard
-  page adds a 420 kB (115.54 kB gzipped) chunk with Recharts when it is opened for the first time.
-- The automated browser E2E suite has one Playwright test for the main workflow. It uses the
-  installed Google Chrome and was run locally, not in CI. Mobile layouts, error paths and
-  multi-user isolation are covered by unit and API tests instead.
+- The first page load is now small (entry chunk about 255 kB, 84.99 kB gzipped). Charts use a
+  lazy chunk of about 399 kB (109.53 kB gzipped) that loads when Dashboard or Analytics opens.
+- The automated browser E2E suite has two Playwright tests: the main workflow and the sidebar
+  routes/refresh/overflow/mobile-drawer check. It uses the installed Google Chrome and was run
+  locally, not in CI. Error paths, multi-user isolation and the new pages are covered by unit,
+  API and temporary browser verification instead.
 - The MongoDB Atlas connection string path is supported by configuration and Mongoose, but all
   executed tests used a local MongoDB instance.
 - The Inter font is loaded from Google Fonts. Without internet access the app falls back to the
@@ -470,37 +505,10 @@ Update this table and the Code0 report with the real outputs after each activity
 - Run the Playwright test in CI on every push.
 - Full-text search that also covers notes and job descriptions.
 
-## 16. Publishing to GitHub
+## 16. GitHub Repository
 
-These commands initialize Git, commit the project and push to a new public repository.
-They were **not executed** by the coding agent — run them yourself when ready.
-
-```bash
-# 1. Initialize Git in the ApplyFlow folder
-git init
-
-# 2. Check what will be committed (server/.env and node_modules must NOT appear)
-git status --short
-
-# 3. Stage all files
-git add .
-
-# 4. Commit
-git commit -m "feat: build ApplyFlow MERN application tracker with auth, CRUD, dashboard and tests"
-
-# 5. Create a public repository on GitHub (GitHub CLI), or create it in the browser
-gh repo create ApplyFlow --public --source=. --remote=origin --push
-# Without GitHub CLI:
-#   create an empty PUBLIC repository named ApplyFlow on github.com,
-#   then run the two commands below with your username:
-# git branch -M main
-# git remote add origin https://github.com/<your-username>/ApplyFlow.git
-# git push -u origin main
-```
-
-Only `server/.env.example` and `client/.env.example` are committed; real secrets stay local.
-Keep `docs/CODE0_USAGE.md` pending until you complete the Code0 activities, then add the real
-results and update the README summary.
+The project is already hosted on GitHub at:
+[https://github.com/Chinmay0904/ApplyFlow](https://github.com/Chinmay0904/ApplyFlow)
 
 ---
 
@@ -509,4 +517,4 @@ results and update the README summary.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — architecture, data flow and design decisions
 - [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) — every endpoint with examples
 - [docs/TESTING.md](docs/TESTING.md) — actual test results and manual verification
-- [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md) — Code0 activity template (pending user execution)
+- [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md) — assessment activities 1–2 (Code0) and 3–5 (Antigravity), with evidence

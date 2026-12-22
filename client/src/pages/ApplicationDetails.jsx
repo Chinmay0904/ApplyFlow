@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import applicationApi from '../api/applicationApi.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -68,6 +68,7 @@ export default function ApplicationDetails() {
   const [deleting, setDeleting] = useState(false);
   const [downloadingCalendar, setDownloadingCalendar] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
+  const statusRequestRef = useRef(0);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [savingFollowUp, setSavingFollowUp] = useState(false);
@@ -138,12 +139,18 @@ export default function ApplicationDetails() {
   };
 
   const changeStatus = async (status) => {
-    if (status === application.status || savingStatus) return;
+    if (status === application.status) return;
+    const previousStatus = application.status;
+    const requestId = statusRequestRef.current + 1;
+    statusRequestRef.current = requestId;
     setNotice('');
     setActionError('');
     setSavingStatus(true);
+    // Update the active stage immediately, then confirm with the API.
+    setApplication((current) => ({ ...current, status }));
     try {
       const updated = await applicationApi.update(id, { status });
+      if (statusRequestRef.current !== requestId) return;
       setApplication((current) => ({
         ...current,
         ...(updated && typeof updated === 'object' ? updated : {}),
@@ -151,9 +158,11 @@ export default function ApplicationDetails() {
       }));
       setNotice(`Status updated to ${status}`);
     } catch (err) {
+      if (statusRequestRef.current !== requestId) return;
+      setApplication((current) => ({ ...current, status: previousStatus }));
       setActionError(err.message || 'Could not update the status.');
     } finally {
-      setSavingStatus(false);
+      if (statusRequestRef.current === requestId) setSavingStatus(false);
     }
   };
 
@@ -333,7 +342,6 @@ export default function ApplicationDetails() {
                       isDone ? ' is-done' : ''
                     }`}
                     onClick={() => changeStatus(stage)}
-                    disabled={savingStatus}
                     aria-current={isCurrent ? 'step' : undefined}
                     aria-label={`Set status to ${stage}`}
                     title={isCurrent ? `Current stage: ${stage}` : `Move to ${stage}`}
@@ -357,7 +365,6 @@ export default function ApplicationDetails() {
                   application.status === terminal ? ' is-active' : ''
                 }`}
                 onClick={() => changeStatus(terminal)}
-                disabled={savingStatus}
                 aria-pressed={application.status === terminal}
                 aria-label={`Set status to ${terminal}`}
               >
